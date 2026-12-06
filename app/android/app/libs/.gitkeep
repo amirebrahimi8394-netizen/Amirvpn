@@ -1,0 +1,1 @@
+# core.aar is built in CI via gomobile bind -target=android -androidapi 24 -o ../app/android/app/libs/core.aar ./mobile

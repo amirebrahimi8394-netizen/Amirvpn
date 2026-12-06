@@ -1,0 +1,101 @@
+{
+  "@@locale": "en",
+  "appTitle": "Amirvpn",
+  "navHome": "Home",
+  "navServers": "Servers",
+  "navAccounts": "Accounts",
+  "navSettings": "Settings",
+  "statusConnected": "Connected",
+  "statusConnecting": "Connecting...",
+  "statusDisconnected": "Disconnected",
+  "statusReconnecting": "Reconnecting...",
+  "statusError": "Connection Error",
+  "connectAction": "Connect",
+  "disconnectAction": "Disconnect",
+  "activeServerLabel": "Active Server",
+  "autoBestServer": "Automatic (Fastest)",
+  "recommendedServer": "Recommended",
+  "exitIpLabel": "Exit IP",
+  "protocolLabel": "Protocol",
+  "accountQuotaLabel": "Account Quota",
+  "noAccountWarning": "No Firefox account added yet. Sign in to connect.",
+  "signInAction": "Sign in",
+  "testConnection": "Test Connection",
+  "connectionTestPassed": "Connection verified",
+  "connectionTestFailed": "Connection test failed",
+  "serversTitle": "Servers & Countries",
+  "pingAllAction": "Ping All",
+  "pinging": "Testing ping...",
+  "latencyMs": "{ms} ms",
+  "@latencyMs": {
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "latencyUnavailable": "N/A",
+  "serversEmpty": "No servers loaded yet. Connect or refresh.",
+  "accountsTitle": "Firefox Accounts",
+  "accountsSubtitle": "Sign in with Mozilla OAuth. Passwords are never stored in plain text.",
+  "addAccountWebView": "Sign in with Firefox (WebView)",
+  "failoverHint": "Accounts are tried in order when quota runs low.",
+  "accountActiveBadge": "Active",
+  "accountEnabledLabel": "Auto-Failover",
+  "accountActivateAction": "Set Active",
+  "accountRemoveAction": "Remove",
+  "accountRemoveConfirmTitle": "Remove Account",
+  "accountRemoveConfirmBody": "Remove {email} and clear its local OAuth token?",
+  "@accountRemoveConfirmBody": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "cancelAction": "Cancel",
+  "confirmAction": "Confirm",
+  "webViewSignInTitle": "Firefox Sign-In",
+  "webViewDesktopHint": "Complete OAuth sign-in in your browser or paste the callback code below.",
+  "oauthCallbackLabel": "OAuth Callback URL or Code",
+  "completeSignInAction": "Complete Sign-In",
+  "settingsTitle": "Settings",
+  "appearanceSection": "Appearance & Language",
+  "themeModeLabel": "Theme",
+  "themeSystem": "System",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "languageLabel": "Language",
+  "languagePersian": "فارسی (RTL)",
+  "languageEnglish": "English (LTR)",
+  "protocolSection": "Transport Protocol",
+  "protocolAuto": "Auto (Recommended)",
+  "protocolH2": "HTTP/2 (uTLS Firefox)",
+  "protocolH3": "HTTP/3 (QUIC)",
+  "dnsSection": "Encrypted DNS (DoH)",
+  "dohUrlLabel": "DoH Resolver URL",
+  "testDnsAction": "Test DNS & Leak Check",
+  "dnsTestPassed": "Secure DNS verified",
+  "dnsTestFailed": "DNS test failed",
+  "splitTunnelSection": "Split Tunneling",
+  "bypassIranianSites": "Bypass Iranian sites (.ir & local)",
+  "customBypassDomainsLabel": "Custom bypass domains (comma-separated)",
+  "bypassAppsLabel": "Excluded Android apps (package IDs)",
+  "testRouteLabel": "Test domain or IP route",
+  "testRouteAction": "Test",
+  "saveSettingsAction": "Save Settings",
+  "settingsSaved": "Settings saved",
+  "refreshAction": "Refresh",
+  "coreOfflineBanner": "Local VPN core is offline. Retrying connection...",
+  "trafficUpDown": "Traffic",
+  "moveUpAction": "Move Up",
+  "moveDownAction": "Move Down",
+  "usedPercentLabel": "{percent}% used",
+  "@usedPercentLabel": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  }
+}

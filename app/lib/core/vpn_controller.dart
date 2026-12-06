@@ -1,0 +1,399 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../platform/core_bridge.dart';
+import 'api_client.dart';
+import 'models.dart';
+
+class VpnController extends ChangeNotifier {
+  VpnController({
+    required AmirvpnApiClient apiClient,
+    CoreBridge? coreBridge,
+    bool enablePolling = true,
+  })  : _api = apiClient,
+        _bridge = coreBridge ?? CoreBridge(),
+        _enablePolling = enablePolling;
+
+  static const String _prefThemeKey = 'amirvpn_theme_mode';
+  static const String _prefLocaleKey = 'amirvpn_locale';
+
+  final AmirvpnApiClient _api;
+  final CoreBridge _bridge;
+  final bool _enablePolling;
+
+  Timer? _pollTimer;
+  bool _disposed = false;
+
+  ThemeMode _themeMode = ThemeMode.system;
+  Locale _locale = const Locale('fa');
+
+  VpnStatus _status = const VpnStatus(state: 'off', selection: 'fastest');
+  List<ServerLocation> _locations = const <ServerLocation>[];
+  List<AccountItem> _accounts = const <AccountItem>[];
+  CoreSettingsModel _settings = const CoreSettingsModel();
+
+  bool _coreReachable = false;
+  bool _busy = false;
+  bool _pinging = false;
+  String? _lastError;
+  ConnectionTestResult? _lastConnectionTest;
+  DnsTestResult? _lastDnsTest;
+  RouteTestResult? _lastRouteTest;
+
+  ThemeMode get themeMode => _themeMode;
+  Locale get locale => _locale;
+  VpnStatus get status => _status;
+  List<ServerLocation> get locations => _locations;
+  List<AccountItem> get accounts => _accounts;
+  CoreSettingsModel get settings => _settings;
+  bool get coreReachable => _coreReachable;
+  bool get busy => _busy;
+  bool get pinging => _pinging;
+  String? get lastError => _lastError;
+  ConnectionTestResult? get lastConnectionTest => _lastConnectionTest;
+  DnsTestResult? get lastDnsTest => _lastDnsTest;
+  RouteTestResult? get lastRouteTest => _lastRouteTest;
+
+  Future<void> initialize() async {
+    await _loadPreferences();
+    try {
+      final endpoint = await _bridge.ensureCoreStarted();
+      _api.configure(
+        baseUrl: endpoint.baseUrl,
+        localToken: endpoint.localToken,
+      );
+    } catch (_) {
+      // Core may not be running yet; polling will recover automatically.
+    }
+    await refreshAll();
+    if (_enablePolling && !_disposed) {
+      _pollTimer?.cancel();
+      _pollTimer = Timer.periodic(
+        const Duration(seconds: 4),
+        (_) => refreshStatus(),
+      );
+    }
+  }
+
+  Future<void> _loadPreferences() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final themeStr = prefs.getString(_prefThemeKey);
+      if (themeStr == 'light') {
+        _themeMode = ThemeMode.light;
+      } else if (themeStr == 'dark') {
+        _themeMode = ThemeMode.dark;
+      } else {
+        _themeMode = ThemeMode.system;
+      }
+      final lang = prefs.getString(_prefLocaleKey);
+      if (lang == 'en' || lang == 'fa') {
+        _locale = Locale(lang!);
+      }
+      _safeNotify();
+    } catch (_) {}
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    _themeMode = mode;
+    _safeNotify();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final value = switch (mode) {
+        ThemeMode.light => 'light',
+        ThemeMode.dark => 'dark',
+        ThemeMode.system => 'system',
+      };
+      await prefs.setString(_prefThemeKey, value);
+    } catch (_) {}
+  }
+
+  Future<void> setLocale(Locale locale) async {
+    _locale = locale;
+    _safeNotify();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefLocaleKey, locale.languageCode);
+    } catch (_) {}
+  }
+
+  Future<void> refreshAll() async {
+    await refreshStatus();
+    if (_coreReachable) {
+      await Future.wait<void>(<Future<void>>[
+        refreshLocations(),
+        refreshAccounts(),
+        refreshSettings(),
+      ]);
+    }
+  }
+
+  Future<void> refreshStatus() async {
+    try {
+      _status = await _api.getStatus();
+      _coreReachable = true;
+      _lastError = null;
+    } catch (e) {
+      _coreReachable = false;
+      _lastError = e.toString();
+    }
+    _safeNotify();
+  }
+
+  Future<void> togglePower() async {
+    final nextOn = !_status.isConnected && !_status.isConnecting;
+    await setPower(on: nextOn);
+  }
+
+  Future<void> setPower({required bool on}) async {
+    _busy = true;
+    _lastError = null;
+    _safeNotify();
+    try {
+      if (_bridge.isAndroid) {
+        await _bridge.setAndroidVpnPower(on: on);
+      }
+      await _api.setPower(on: on);
+      await refreshStatus();
+    } catch (e) {
+      _lastError = e.toString();
+    } finally {
+      _busy = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> runConnectionTest() async {
+    _busy = true;
+    _lastError = null;
+    _safeNotify();
+    try {
+      _lastConnectionTest = await _api.testConnection();
+      await refreshStatus();
+    } catch (e) {
+      _lastError = e.toString();
+    } finally {
+      _busy = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> refreshLocations() async {
+    try {
+      _locations = await _api.getLocations();
+      _safeNotify();
+    } catch (e) {
+      _lastError = e.toString();
+      _safeNotify();
+    }
+  }
+
+  Future<void> pingLocations() async {
+    _pinging = true;
+    _lastError = null;
+    _safeNotify();
+    try {
+      final results = await _api.pingLocations();
+      final byCode = <String, int>{
+        for (final r in results)
+          if (r.ok && r.latencyMs > 0) r.countryCode: r.latencyMs,
+      };
+      _locations = _locations
+          .map((loc) => loc.copyWith(latencyMs: byCode[loc.countryCode]))
+          .toList()
+        ..sort((a, b) {
+          final la = a.latencyMs ?? 999999;
+          final lb = b.latencyMs ?? 999999;
+          return la.compareTo(lb);
+        });
+    } catch (e) {
+      _lastError = e.toString();
+    } finally {
+      _pinging = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> selectLocation(String countryCode) async {
+    _busy = true;
+    _lastError = null;
+    _safeNotify();
+    try {
+      await _api.selectLocation(countryCode);
+      await refreshStatus();
+    } catch (e) {
+      _lastError = e.toString();
+    } finally {
+      _busy = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> refreshAccounts() async {
+    try {
+      _accounts = await _api.getAccounts();
+      _safeNotify();
+    } catch (e) {
+      _lastError = e.toString();
+      _safeNotify();
+    }
+  }
+
+  Future<bool> completeBrowserSignIn(String callbackInput) async {
+    _busy = true;
+    _lastError = null;
+    _safeNotify();
+    try {
+      final trimmed = callbackInput.trim();
+      final payload = trimmed.startsWith('http')
+          ? <String, dynamic>{'url': trimmed}
+          : <String, dynamic>{'code': trimmed};
+      await _api.completeBrowserSignIn(payload);
+      await refreshAccounts();
+      await refreshStatus();
+      return true;
+    } catch (e) {
+      _lastError = e.toString();
+      return false;
+    } finally {
+      _busy = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> activateAccount(String id) async {
+    _busy = true;
+    _safeNotify();
+    try {
+      await _api.activateAccount(id);
+      await refreshAccounts();
+      await refreshStatus();
+    } catch (e) {
+      _lastError = e.toString();
+    } finally {
+      _busy = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> setAccountEnabled(String id, {required bool enabled}) async {
+    try {
+      await _api.setAccountEnabled(id, enabled: enabled);
+      await refreshAccounts();
+    } catch (e) {
+      _lastError = e.toString();
+      _safeNotify();
+    }
+  }
+
+  Future<void> moveAccount(int oldIndex, int newIndex) async {
+    if (oldIndex < 0 ||
+        oldIndex >= _accounts.length ||
+        newIndex < 0 ||
+        newIndex >= _accounts.length) {
+      return;
+    }
+    final reordered = List<AccountItem>.from(_accounts);
+    final item = reordered.removeAt(oldIndex);
+    reordered.insert(newIndex, item);
+    _accounts = reordered;
+    _safeNotify();
+    try {
+      await _api.reorderAccounts(reordered.map((a) => a.id).toList());
+      await refreshAccounts();
+    } catch (e) {
+      _lastError = e.toString();
+      _safeNotify();
+    }
+  }
+
+  Future<void> removeAccount(String id) async {
+    _busy = true;
+    _safeNotify();
+    try {
+      await _api.removeAccount(id);
+      await refreshAccounts();
+      await refreshStatus();
+    } catch (e) {
+      _lastError = e.toString();
+    } finally {
+      _busy = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> refreshSettings() async {
+    try {
+      _settings = await _api.getSettings();
+      _safeNotify();
+    } catch (e) {
+      _lastError = e.toString();
+      _safeNotify();
+    }
+  }
+
+  Future<bool> saveSettings(CoreSettingsModel updated) async {
+    _busy = true;
+    _lastError = null;
+    _safeNotify();
+    try {
+      await _api.saveSettings(updated);
+      if (_bridge.isAndroid) {
+        await _bridge.setAndroidExcludedApps(updated.bypassApps);
+      }
+      _settings = updated;
+      return true;
+    } catch (e) {
+      _lastError = e.toString();
+      return false;
+    } finally {
+      _busy = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> runDnsTest() async {
+    _busy = true;
+    _lastError = null;
+    _safeNotify();
+    try {
+      _lastDnsTest = await _api.testDns();
+    } catch (e) {
+      _lastError = e.toString();
+    } finally {
+      _busy = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> runRouteTest(String target) async {
+    if (target.trim().isEmpty) return;
+    _busy = true;
+    _lastError = null;
+    _safeNotify();
+    try {
+      _lastRouteTest = await _api.testRoute(target.trim());
+    } catch (e) {
+      _lastError = e.toString();
+    } finally {
+      _busy = false;
+      _safeNotify();
+    }
+  }
+
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _pollTimer?.cancel();
+    _api.dispose();
+    super.dispose();
+  }
+}

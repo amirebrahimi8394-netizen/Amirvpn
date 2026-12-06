@@ -1,0 +1,250 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+class ApiException implements Exception {
+  const ApiException(this.statusCode, this.message);
+
+  final int statusCode;
+  final String message;
+
+  @override
+  String toString() => 'ApiException($statusCode): $message';
+}
+
+/// Loopback-only HTTP/JSON client implementing docs/API_CONTRACT.md.
+/// Always sends `X-Local-Token` and never logs sensitive tokens.
+class AmirvpnApiClient {
+  AmirvpnApiClient({
+    String baseUrl = 'http://127.0.0.1:19850',
+    String localToken = '',
+    http.Client? httpClient,
+  })  : _httpClient = httpClient ?? http.Client(),
+        _localToken = localToken,
+        _baseUri = _validateLoopbackUri(baseUrl);
+
+  final http.Client _httpClient;
+  Uri _baseUri;
+  String _localToken;
+
+  Uri get baseUri => _baseUri;
+  bool get hasToken => _localToken.isNotEmpty;
+
+  void configure({required String baseUrl, required String localToken}) {
+    _baseUri = _validateLoopbackUri(baseUrl);
+    _localToken = localToken;
+  }
+
+  static Uri _validateLoopbackUri(String raw) {
+    final normalized =
+        raw.startsWith('http://') || raw.startsWith('https://')
+            ? raw
+            : 'http://$raw';
+    final uri = Uri.parse(normalized);
+    final host = uri.host.toLowerCase();
+    if (host != '127.0.0.1' && host != 'localhost' && host != '::1') {
+      throw ArgumentError(
+        'Local API must bind to loopback (127.0.0.1/localhost), got: $host',
+      );
+    }
+    return uri;
+  }
+
+  Map<String, String> _headers({required bool hasBody}) {
+    final headers = <String, String>{
+      'Accept': 'application/json',
+    };
+    if (hasBody) {
+      headers['Content-Type'] = 'application/json; charset=utf-8';
+    }
+    if (_localToken.isNotEmpty) {
+      headers['X-Local-Token'] = _localToken;
+    }
+    return headers;
+  }
+
+  Uri _endpoint(String path) => _baseUri.resolve(path);
+
+  Future<Map<String, dynamic>> _decodeResponse(http.Response response) async {
+    final text = utf8.decode(response.bodyBytes);
+    Map<String, dynamic> decoded = <String, dynamic>{};
+    if (text.trim().isNotEmpty) {
+      final raw = jsonDecode(text);
+      if (raw is Map<String, dynamic>) {
+        decoded = raw;
+      } else {
+        decoded = <String, dynamic>{'data': raw};
+      }
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final errMsg = (decoded['error'] as String?) ??
+          (decoded['message'] as String?) ??
+          'HTTP ${response.statusCode}';
+      throw ApiException(response.statusCode, errMsg);
+    }
+    return decoded;
+  }
+
+  Future<Map<String, dynamic>> _get(String path) async {
+    final resp = await _httpClient.get(
+      _endpoint(path),
+      headers: _headers(hasBody: false),
+    );
+    return _decodeResponse(resp);
+  }
+
+  Future<Map<String, dynamic>> _post(
+    String path, [
+    Map<String, dynamic> body = const <String, dynamic>{},
+  ]) async {
+    final resp = await _httpClient.post(
+      _endpoint(path),
+      headers: _headers(hasBody: true),
+      body: jsonEncode(body),
+    );
+    return _decodeResponse(resp);
+  }
+
+  Future<Map<String, dynamic>> _put(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    final resp = await _httpClient.put(
+      _endpoint(path),
+      headers: _headers(hasBody: true),
+      body: jsonEncode(body),
+    );
+    return _decodeResponse(resp);
+  }
+
+  Future<Map<String, dynamic>> _delete(String path) async {
+    final resp = await _httpClient.delete(
+      _endpoint(path),
+      headers: _headers(hasBody: true),
+      body: '{}',
+    );
+    return _decodeResponse(resp);
+  }
+
+  // --- Status & Connection ---
+
+  Future<VpnStatus> getStatus() async {
+    final data = await _get('/api/status');
+    return VpnStatus.fromJson(data);
+  }
+
+  Future<void> setPower({required bool on}) async {
+    await _post('/api/power', <String, dynamic>{'on': on});
+  }
+
+  Future<void> restartProxy() async {
+    await _post('/api/proxy/restart');
+  }
+
+  Future<ConnectionTestResult> testConnection() async {
+    final data = await _post('/api/test');
+    return ConnectionTestResult.fromJson(data);
+  }
+
+  Future<void> requestAppExit() async {
+    await _post('/api/app/exit');
+  }
+
+  // --- Locations & Ping ---
+
+  Future<List<ServerLocation>> getLocations() async {
+    final data = await _get('/api/locations');
+    final rawList = (data['locations'] as List<dynamic>?) ??
+        (data['countries'] as List<dynamic>?) ??
+        const <dynamic>[];
+    return rawList
+        .whereType<Map<String, dynamic>>()
+        .map(ServerLocation.fromJson)
+        .toList();
+  }
+
+  Future<List<PingResult>> pingLocations() async {
+    final data = await _post('/api/locations/ping');
+    final rawList = (data['results'] as List<dynamic>?) ??
+        (data['locations'] as List<dynamic>?) ??
+        const <dynamic>[];
+    return rawList
+        .whereType<Map<String, dynamic>>()
+        .map(PingResult.fromJson)
+        .toList();
+  }
+
+  Future<void> selectLocation(String country) async {
+    await _post('/api/location', <String, dynamic>{'country': country});
+  }
+
+  // --- Accounts & OAuth WebView Sign-In ---
+
+  Future<List<AccountItem>> getAccounts() async {
+    final data = await _get('/api/accounts');
+    final rawList = (data['accounts'] as List<dynamic>?) ?? const <dynamic>[];
+    return rawList
+        .whereType<Map<String, dynamic>>()
+        .map(AccountItem.fromJson)
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> completeBrowserSignIn(
+    Map<String, dynamic> payload,
+  ) async {
+    return _post('/api/signin/browser', payload);
+  }
+
+  Future<void> activateAccount(String id) async {
+    await _post('/api/accounts/${Uri.encodeComponent(id)}/activate');
+  }
+
+  Future<void> setAccountEnabled(String id, {required bool enabled}) async {
+    await _post(
+      '/api/accounts/${Uri.encodeComponent(id)}/enabled',
+      <String, dynamic>{'enabled': enabled},
+    );
+  }
+
+  Future<void> reorderAccounts(List<String> order) async {
+    await _post('/api/accounts/order', <String, dynamic>{'order': order});
+  }
+
+  Future<void> removeAccount(String id) async {
+    await _delete('/api/accounts/${Uri.encodeComponent(id)}');
+  }
+
+  // --- Settings, Routing & DNS ---
+
+  Future<CoreSettingsModel> getSettings() async {
+    final data = await _get('/api/settings');
+    return CoreSettingsModel.fromJson(data);
+  }
+
+  Future<void> saveSettings(CoreSettingsModel settings) async {
+    await _put('/api/settings', settings.toJson());
+  }
+
+  Future<Map<String, dynamic>> getRouting() async {
+    return _get('/api/routing');
+  }
+
+  Future<RouteTestResult> testRoute(String target) async {
+    final data = await _post(
+      '/api/routing/test',
+      <String, dynamic>{'target': target},
+    );
+    return RouteTestResult.fromJson(data, target);
+  }
+
+  Future<DnsTestResult> testDns() async {
+    final data = await _post('/api/dns/test');
+    return DnsTestResult.fromJson(data);
+  }
+
+  void dispose() {
+    _httpClient.close();
+  }
+}

@@ -1,0 +1,50 @@
+# OS & IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Secrets, Tokens & Keystores (NEVER commit)
+*.jks
+*.keystore
+*.p12
+*.pem
+key.properties
+local-api.token
+secret.key
+dashboard.key
+accounts/
+*.env
+.env.*
+
+# Go build outputs
+core/bin/
+core/*.exe
+core/*.out
+core/*.test
+core/coverage.*
+core/cmd/amirvpn-core/rsrc_windows_*.syso
+
+# Flutter & Dart
+app/.dart_tool/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/.packages
+app/build/
+app/android/local.properties
+app/android/.gradle/
+app/android/app/libs/*.aar
+app/android/app/libs/*-sources.jar
+app/windows/flutter/ephemeral/
+app/linux/flutter/ephemeral/
+
+# Release artifacts
+dist/
+releases/
+*.apk
+*.aab
+*.AppImage
+*.tar.gz
+*.zip

@@ -1,0 +1,167 @@
+import 'app_localizations.dart';
+
+class AppLocalizationsEn extends AppLocalizations {
+  AppLocalizationsEn([super.locale = 'en']);
+
+  @override
+  String get appTitle => 'Amirvpn';
+  @override
+  String get navHome => 'Home';
+  @override
+  String get navServers => 'Servers';
+  @override
+  String get navAccounts => 'Accounts';
+  @override
+  String get navSettings => 'Settings';
+  @override
+  String get statusConnected => 'Connected';
+  @override
+  String get statusConnecting => 'Connecting...';
+  @override
+  String get statusDisconnected => 'Disconnected';
+  @override
+  String get statusReconnecting => 'Reconnecting...';
+  @override
+  String get statusError => 'Connection Error';
+  @override
+  String get connectAction => 'Connect';
+  @override
+  String get disconnectAction => 'Disconnect';
+  @override
+  String get activeServerLabel => 'Active Server';
+  @override
+  String get autoBestServer => 'Automatic (Fastest)';
+  @override
+  String get recommendedServer => 'Recommended';
+  @override
+  String get exitIpLabel => 'Exit IP';
+  @override
+  String get protocolLabel => 'Protocol';
+  @override
+  String get accountQuotaLabel => 'Account Quota';
+  @override
+  String get noAccountWarning =>
+      'No Firefox account added yet. Sign in to connect.';
+  @override
+  String get signInAction => 'Sign in';
+  @override
+  String get testConnection => 'Test Connection';
+  @override
+  String get connectionTestPassed => 'Connection verified';
+  @override
+  String get connectionTestFailed => 'Connection test failed';
+  @override
+  String get serversTitle => 'Servers & Countries';
+  @override
+  String get pingAllAction => 'Ping All';
+  @override
+  String get pinging => 'Testing ping...';
+  @override
+  String latencyMs(int ms) => '$ms ms';
+  @override
+  String get latencyUnavailable => 'N/A';
+  @override
+  String get serversEmpty => 'No servers loaded yet. Connect or refresh.';
+  @override
+  String get accountsTitle => 'Firefox Accounts';
+  @override
+  String get accountsSubtitle =>
+      'Sign in with Mozilla OAuth. Passwords are never stored in plain text.';
+  @override
+  String get addAccountWebView => 'Sign in with Firefox (WebView)';
+  @override
+  String get failoverHint =>
+      'Accounts are tried in order when quota runs low.';
+  @override
+  String get accountActiveBadge => 'Active';
+  @override
+  String get accountEnabledLabel => 'Auto-Failover';
+  @override
+  String get accountActivateAction => 'Set Active';
+  @override
+  String get accountRemoveAction => 'Remove';
+  @override
+  String get accountRemoveConfirmTitle => 'Remove Account';
+  @override
+  String accountRemoveConfirmBody(String email) =>
+      'Remove $email and clear its local OAuth token?';
+  @override
+  String get cancelAction => 'Cancel';
+  @override
+  String get confirmAction => 'Confirm';
+  @override
+  String get webViewSignInTitle => 'Firefox Sign-In';
+  @override
+  String get webViewDesktopHint =>
+      'Complete OAuth sign-in in your browser or paste the callback code below.';
+  @override
+  String get oauthCallbackLabel => 'OAuth Callback URL or Code';
+  @override
+  String get completeSignInAction => 'Complete Sign-In';
+  @override
+  String get settingsTitle => 'Settings';
+  @override
+  String get appearanceSection => 'Appearance & Language';
+  @override
+  String get themeModeLabel => 'Theme';
+  @override
+  String get themeSystem => 'System';
+  @override
+  String get themeLight => 'Light';
+  @override
+  String get themeDark => 'Dark';
+  @override
+  String get languageLabel => 'Language';
+  @override
+  String get languagePersian => 'فارسی (RTL)';
+  @override
+  String get languageEnglish => 'English (LTR)';
+  @override
+  String get protocolSection => 'Transport Protocol';
+  @override
+  String get protocolAuto => 'Auto (Recommended)';
+  @override
+  String get protocolH2 => 'HTTP/2 (uTLS Firefox)';
+  @override
+  String get protocolH3 => 'HTTP/3 (QUIC)';
+  @override
+  String get dnsSection => 'Encrypted DNS (DoH)';
+  @override
+  String get dohUrlLabel => 'DoH Resolver URL';
+  @override
+  String get testDnsAction => 'Test DNS & Leak Check';
+  @override
+  String get dnsTestPassed => 'Secure DNS verified';
+  @override
+  String get dnsTestFailed => 'DNS test failed';
+  @override
+  String get splitTunnelSection => 'Split Tunneling';
+  @override
+  String get bypassIranianSites => 'Bypass Iranian sites (.ir & local)';
+  @override
+  String get customBypassDomainsLabel =>
+      'Custom bypass domains (comma-separated)';
+  @override
+  String get bypassAppsLabel => 'Excluded Android apps (package IDs)';
+  @override
+  String get testRouteLabel => 'Test domain or IP route';
+  @override
+  String get testRouteAction => 'Test';
+  @override
+  String get saveSettingsAction => 'Save Settings';
+  @override
+  String get settingsSaved => 'Settings saved';
+  @override
+  String get refreshAction => 'Refresh';
+  @override
+  String get coreOfflineBanner =>
+      'Local VPN core is offline. Retrying connection...';
+  @override
+  String get trafficUpDown => 'Traffic';
+  @override
+  String get moveUpAction => 'Move Up';
+  @override
+  String get moveDownAction => 'Move Down';
+  @override
+  String usedPercentLabel(String percent) => '$percent% used';
+}

@@ -1,0 +1,301 @@
+# Cross-platform build and release workflow for Amirvpn (Windows, Android, Linux).
+#
+# Triggers:
+#   - workflow_dispatch: manual build for selected/all platforms; uploads GitHub Artifacts.
+#   - push tag v*:       full 3-platform build + automatic GitHub Release with SHA256SUMS.txt.
+#
+# Required GitHub Secrets for Android tag releases (optional for manual debug builds):
+#   ANDROID_KEYSTORE_BASE64    Base64-encoded Android release keystore (.jks / .p12)
+#   ANDROID_KEYSTORE_PASSWORD  Keystore password
+#   ANDROID_KEY_ALIAS          Key alias inside the keystore
+#   ANDROID_KEY_PASSWORD       Private key password
+#
+# Optional GitHub Secret for signed desktop updates (Ed25519):
+#   AMIRVPN_SIGNING_KEY        Base64-encoded Ed25519 private seed (core/tools/sign)
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: 'Target platforms to build'
+        type: choice
+        default: all
+        options:
+          - all
+          - windows
+          - android
+          - linux
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  prepare:
+    name: Prepare & Verify
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        name: Read and verify version
+        run: |
+          v="$(sed -n 's/^version:[[:space:]]*\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' app/pubspec.yaml)"
+          if [ -z "$v" ]; then
+            echo "::error::Could not parse major.minor.patch version from app/pubspec.yaml"
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$v" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match app/pubspec.yaml version ($v)"
+            exit 1
+          fi
+          echo "Amirvpn release version: $v"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - name: Run Go core checks
+        working-directory: core
+        run: |
+          go vet ./...
+          go test ./...
+          go vet -tags with_gvisor ./internal/tunstack/
+          go test -tags with_gvisor ./internal/tunstack/
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Run Flutter app checks
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+  build-windows:
+    name: Build Windows (x64)
+    needs: prepare
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.platforms == 'all' || inputs.platforms == 'windows'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install Inno Setup (if installer script exists)
+        shell: pwsh
+        run: |
+          if (Test-Path 'app\windows\installer\amirvpn.iss') {
+            choco install innosetup -y --no-progress
+          } else {
+            Write-Host 'No app\windows\installer\amirvpn.iss found; skipping Inno Setup installation.'
+          }
+      - name: Build Amirvpn for Windows
+        shell: pwsh
+        env:
+          AMIRVPN_SIGNING_KEY: ${{ secrets.AMIRVPN_SIGNING_KEY }}
+        run: ./scripts/build-windows.ps1 -AppVersion '${{ needs.prepare.outputs.version }}'
+      - name: Collect Windows artifacts
+        shell: pwsh
+        run: |
+          $v = '${{ needs.prepare.outputs.version }}'
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item "dist\Amirvpn-$v-Windows-x64.zip" out\
+          $setup = "dist\Amirvpn-$v-Windows-Setup-x64.exe"
+          if (Test-Path $setup) {
+            Copy-Item $setup out\
+          }
+          Get-ChildItem out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amirvpn-windows
+          path: out/*
+          if-no-files-found: error
+
+  build-android:
+    name: Build Android (APK)
+    needs: prepare
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.platforms == 'all' || inputs.platforms == 'android'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+      - name: Setup Android NDK and gomobile
+        run: |
+          gradle_file="app/android/app/build.gradle.kts"
+          [ -f "$gradle_file" ] || gradle_file="app/android/app/build.gradle"
+          ndk="$(sed -n 's/.*ndkVersion[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$gradle_file" | head -n 1)"
+          if [ -n "$ndk" ]; then
+            echo "Installing Android NDK $ndk..."
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" > /dev/null
+            echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No explicit ndkVersion found in $gradle_file; using preinstalled Android NDK if available."
+          fi
+
+          gomobile_ver="$(awk '/golang\.org\/x\/mobile[[:space:]]+/ {print $2; exit}' core/go.mod)"
+          gomobile_ver="${gomobile_ver:-latest}"
+          echo "Installing gomobile and gobind ($gomobile_ver)..."
+          go install "golang.org/x/mobile/cmd/gomobile@${gomobile_ver}" "golang.org/x/mobile/cmd/gobind@${gomobile_ver}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Configure Android signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!var:-}" ]; then
+              missing=1
+              break
+            fi
+          done
+
+          if [ "$missing" -eq 1 ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::error::Release tags require all 4 Android signing secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD"
+              exit 1
+            fi
+            echo "::warning::Android signing secrets not fully configured; building manual artifact with debug/unsigned configuration."
+            exit 0
+          fi
+
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/android/release.jks
+          chmod 600 app/android/release.jks
+          cat > app/android/key.properties <<EOF
+          storeFile=${PWD}/app/android/release.jks
+          storePassword=${ANDROID_KEYSTORE_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          EOF
+          chmod 600 app/android/key.properties
+          echo "Android release keystore configured securely."
+      - name: Build Amirvpn for Android
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+        run: bash scripts/build-android.sh
+      - name: Clean up signing material
+        if: always()
+        run: rm -f app/android/release.jks app/android/key.properties
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amirvpn-android
+          path: dist/android/*.apk
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux (x64)
+    needs: prepare
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.platforms == 'all' || inputs.platforms == 'linux'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install Linux GTK3 build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - name: Build Amirvpn for Linux
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+          AMIRVPN_SIGNING_KEY: ${{ secrets.AMIRVPN_SIGNING_KEY }}
+        run: bash scripts/build-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amirvpn-linux
+          path: dist/Amirvpn-*-Linux-*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [prepare, build-windows, build-android, build-linux]
+    if: startsWith(github.ref, 'refs/tags/v') && !failure() && !cancelled()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        working-directory: release
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - id: check-signing-key
+        name: Check optional Ed25519 signing key
+        env:
+          AMIRVPN_SIGNING_KEY: ${{ secrets.AMIRVPN_SIGNING_KEY }}
+        run: |
+          if [ -n "${AMIRVPN_SIGNING_KEY:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Setup Go for Ed25519 signing
+        if: steps.check-signing-key.outputs.enabled == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - name: Sign SHA256SUMS.txt (Ed25519)
+        if: steps.check-signing-key.outputs.enabled == 'true'
+        working-directory: core
+        env:
+          AMIRVPN_SIGNING_KEY: ${{ secrets.AMIRVPN_SIGNING_KEY }}
+        run: go run ./tools/sign ../release/SHA256SUMS.txt
+      - name: Generate release notes and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/release-notes.sh "${{ needs.prepare.outputs.version }}" release > notes.md
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Amirvpn ${{ needs.prepare.outputs.version }}" \
+            --notes-file notes.md

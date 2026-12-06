@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Amirvpn</string>
+    <string name="vpn_notification_channel">Amirvpn Connection</string>
+    <string name="vpn_notification_connected">Amirvpn is active</string>
+</resources>

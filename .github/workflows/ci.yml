@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version-check:
+    name: Verify Version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate app/pubspec.yaml version
+        run: |
+          v="$(sed -n 's/^version:[[:space:]]*\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' app/pubspec.yaml)"
+          if [ -z "$v" ]; then
+            echo "::error::Could not parse major.minor.patch version from app/pubspec.yaml"
+            exit 1
+          fi
+          echo "Detected Amirvpn version: $v"
+
+  core-test:
+    name: Go Core (vet & test)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - name: Go vet & unit tests
+        working-directory: core
+        run: |
+          go vet ./...
+          go test ./...
+      - name: TUN stack tests (with_gvisor)
+        working-directory: core
+        run: |
+          go vet -tags with_gvisor ./internal/tunstack/
+          go test -tags with_gvisor ./internal/tunstack/
+
+  app-test:
+    name: Flutter App (analyze & test)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Flutter pub get, analyze & test
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
