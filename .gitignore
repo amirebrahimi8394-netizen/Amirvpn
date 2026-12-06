@@ -11,11 +11,13 @@ Thumbs.db
 *.keystore
 *.p12
 *.pem
+!core/mobile/extra-roots.pem
 key.properties
 local-api.token
 secret.key
 dashboard.key
-accounts/
+/accounts/
+/data/accounts/
 *.env
 .env.*
 
