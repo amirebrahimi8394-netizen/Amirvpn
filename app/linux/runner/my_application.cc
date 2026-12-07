@@ -68,9 +68,13 @@ static void my_application_class_init(MyApplicationClass* klass) {
 
 static void my_application_init(MyApplication* self) {}
 
-MyApplication* my_application_new() {
+MyApplication* my_application_new(gboolean unique) {
+  g_set_prgname(APPLICATION_ID);
+
+  GApplicationFlags flags =
+      unique ? static_cast<GApplicationFlags>(0) : G_APPLICATION_NON_UNIQUE;
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID,
-                                     "flags", G_APPLICATION_NON_UNIQUE,
+                                     "flags", flags,
                                      nullptr));
 }

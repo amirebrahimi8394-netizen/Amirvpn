@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -32,6 +31,7 @@ val hasReleaseSigning = !releaseStoreFile.isNullOrBlank() &&
 android {
     namespace = "com.amirvpn.app"
     compileSdk = flutter.compileSdkVersion
+    ndkVersion = "30.0.16248370"
 
     packaging {
         jniLibs {
@@ -48,10 +48,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     defaultConfig {
@@ -98,11 +94,17 @@ androidComponents {
     finalizeDsl { it.externalNativeBuild.cmake.path = null }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
 flutter {
     source = "../.."
 }
 
 dependencies {
     implementation(files("libs/core.aar"))
-    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.webkit:webkit:1.15.0")
 }
