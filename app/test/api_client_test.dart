@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:amirvpn/core/api_client.dart';
-import 'package:amirvpn/core/models.dart';
 import 'package:amirvpn/platform/core_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
