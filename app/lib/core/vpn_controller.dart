@@ -30,7 +30,7 @@ class VpnController extends ChangeNotifier {
   Timer? _pollTimer;
   bool _disposed = false;
 
-  ThemeMode _themeMode = ThemeMode.system;
+  ThemeMode _themeMode = ThemeMode.dark;
   Locale _locale = const Locale('fa');
 
   VpnStatus _status = const VpnStatus(state: 'off', selection: 'fastest');
