@@ -14,11 +14,12 @@ class ApiException implements Exception {
   String toString() => 'ApiException($statusCode): $message';
 }
 
-/// Loopback-only HTTP/JSON client implementing docs/API_CONTRACT.md.
-/// Always sends `X-Local-Token` and never logs sensitive tokens.
+/// Loopback-only HTTP/JSON client matched to Go core `core/internal/service`.
+/// Default port is `127.0.0.1:10820`; always sends `X-Local-Token` when set
+/// and never logs sensitive tokens or credentials.
 class AmirvpnApiClient {
   AmirvpnApiClient({
-    String baseUrl = 'http://127.0.0.1:19850',
+    String baseUrl = 'http://127.0.0.1:10820',
     String localToken = '',
     http.Client? httpClient,
   })  : _httpClient = httpClient ?? http.Client(),
@@ -165,10 +166,13 @@ class AmirvpnApiClient {
         .toList();
   }
 
-  Future<List<PingResult>> pingLocations() async {
-    final data = await _post('/api/locations/ping');
-    final rawList = (data['results'] as List<dynamic>?) ??
-        (data['locations'] as List<dynamic>?) ??
+  Future<List<PingResult>> pingLocations({bool fresh = true}) async {
+    final data = await _post(
+      '/api/locations/ping',
+      <String, dynamic>{'fresh': fresh, 'stream': false},
+    );
+    final rawList = (data['locations'] as List<dynamic>?) ??
+        (data['results'] as List<dynamic>?) ??
         const <dynamic>[];
     return rawList
         .whereType<Map<String, dynamic>>()
@@ -180,7 +184,7 @@ class AmirvpnApiClient {
     await _post('/api/location', <String, dynamic>{'country': country});
   }
 
-  // --- Accounts & OAuth WebView Sign-In ---
+  // --- Accounts & Browser Sign-In ---
 
   Future<List<AccountItem>> getAccounts() async {
     final data = await _get('/api/accounts');
@@ -208,8 +212,9 @@ class AmirvpnApiClient {
     );
   }
 
-  Future<void> reorderAccounts(List<String> order) async {
-    await _post('/api/accounts/order', <String, dynamic>{'order': order});
+  /// Go core `handleAccountOrder` expects `{"ids": [...]}`.
+  Future<void> reorderAccounts(List<String> ids) async {
+    await _post('/api/accounts/order', <String, dynamic>{'ids': ids});
   }
 
   Future<void> removeAccount(String id) async {
@@ -224,7 +229,7 @@ class AmirvpnApiClient {
   }
 
   Future<void> saveSettings(CoreSettingsModel settings) async {
-    await _put('/api/settings', settings.toJson());
+    await _put('/api/settings', settings.toPutPayload());
   }
 
   Future<Map<String, dynamic>> getRouting() async {
@@ -239,8 +244,11 @@ class AmirvpnApiClient {
     return RouteTestResult.fromJson(data, target);
   }
 
-  Future<DnsTestResult> testDns() async {
-    final data = await _post('/api/dns/test');
+  Future<DnsTestResult> testDns({List<String>? servers}) async {
+    final body = servers != null
+        ? <String, dynamic>{'servers': servers}
+        : const <String, dynamic>{};
+    final data = await _post('/api/dns/test', body);
     return DnsTestResult.fromJson(data);
   }
 

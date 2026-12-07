@@ -63,7 +63,7 @@ class _SettingsPageState extends State<SettingsPage> {
       bypassIran: _bypassIran,
       customBypassDomains: _splitCsv(_domainsController.text),
       bypassApps: _splitCsv(_appsController.text),
-      raw: widget.controller.settings.raw,
+      rawConfig: widget.controller.settings.rawConfig,
     );
     final ok = await widget.controller.saveSettings(updated);
     if (!mounted) return;

@@ -131,15 +131,41 @@ class VpnController extends ChangeNotifier {
   }
 
   Future<void> refreshStatus() async {
+    final wasReachable = _coreReachable;
     try {
       _status = await _api.getStatus();
       _coreReachable = true;
       _lastError = null;
     } catch (e) {
-      _coreReachable = false;
-      _lastError = e.toString();
+      // If the core just finished starting and wrote a fresh token or port,
+      // refresh the local endpoint once and retry.
+      try {
+        final endpoint = await _bridge.refreshEndpoint();
+        if (endpoint.localToken.isNotEmpty) {
+          _api.configure(
+            baseUrl: endpoint.baseUrl,
+            localToken: endpoint.localToken,
+          );
+          _status = await _api.getStatus();
+          _coreReachable = true;
+          _lastError = null;
+        } else {
+          _coreReachable = false;
+          _lastError = e.toString();
+        }
+      } catch (_) {
+        _coreReachable = false;
+        _lastError = e.toString();
+      }
     }
     _safeNotify();
+    if (!wasReachable && _coreReachable) {
+      await Future.wait<void>(<Future<void>>[
+        refreshLocations(),
+        refreshAccounts(),
+        refreshSettings(),
+      ]);
+    }
   }
 
   Future<void> togglePower() async {

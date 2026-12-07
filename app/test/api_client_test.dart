@@ -2,15 +2,52 @@ import 'dart:convert';
 
 import 'package:amirvpn/core/api_client.dart';
 import 'package:amirvpn/core/models.dart';
+import 'package:amirvpn/platform/core_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
-  group('AmirvpnApiClient', () {
-    test('rejects non-loopback base URL', () {
+  group('CoreBridge desktop launch contract', () {
+    test('checks core/amirvpn-core.exe first then amirvpn-core.exe on Windows',
+        () {
+      final paths = CoreBridge.candidateCorePaths(
+        r'C:\Program Files\Amirvpn',
+        isWindows: true,
+      );
+      expect(paths, <String>[
+        r'C:\Program Files\Amirvpn\core\amirvpn-core.exe',
+        r'C:\Program Files\Amirvpn\amirvpn-core.exe',
+      ]);
+    });
+
+    test('checks core/amirvpn-core first then amirvpn-core on Linux', () {
+      final paths = CoreBridge.candidateCorePaths(
+        '/opt/amirvpn',
+        isWindows: false,
+      );
+      expect(paths, <String>[
+        '/opt/amirvpn/core/amirvpn-core',
+        '/opt/amirvpn/amirvpn-core',
+      ]);
+    });
+
+    test('uses -app and -data-dir flags for Go core', () {
       expect(
-        () => AmirvpnApiClient(baseUrl: 'https://example.com:19850'),
+        CoreBridge.desktopCoreArgs(r'C:\Users\Test\AppData\Roaming\Amirvpn'),
+        <String>['-app', '-data-dir', r'C:\Users\Test\AppData\Roaming\Amirvpn'],
+      );
+    });
+  });
+
+  group('AmirvpnApiClient', () {
+    test('defaults to loopback port 10820 and rejects non-loopback URLs', () {
+      final api = AmirvpnApiClient();
+      expect(api.baseUri.toString(), 'http://127.0.0.1:10820');
+      api.dispose();
+
+      expect(
+        () => AmirvpnApiClient(baseUrl: 'https://example.com:10820'),
         throwsArgumentError,
       );
     });
@@ -36,7 +73,7 @@ void main() {
               'id': 'acc-1',
               'name': 'Main',
               'email': 'user@example.com',
-              'position': 0,
+              'position': 1,
               'enabled': true,
               'active': true,
               'status': 'ready',
@@ -55,13 +92,12 @@ void main() {
       });
 
       final api = AmirvpnApiClient(
-        baseUrl: 'http://127.0.0.1:19850',
         localToken: 'test-token-123',
         httpClient: mockClient,
       );
 
       final status = await api.getStatus();
-      expect(captured.url.path, '/api/status');
+      expect(captured.url.toString(), 'http://127.0.0.1:10820/api/status');
       expect(captured.headers['X-Local-Token'], 'test-token-123');
       expect(status.isConnected, isTrue);
       expect(status.proxy?.transport, 'h3');
@@ -69,40 +105,106 @@ void main() {
       expect(status.activeAccount?.usedPercent, 42.5);
     });
 
-    test('sends JSON content-type on POST/PUT/DELETE endpoints', () async {
+    test('matches Go core JSON schemas for locations, accounts, settings & DNS',
+        () async {
       final recorded = <String>[];
+      Map<String, dynamic>? savedSettingsBody;
+      Map<String, dynamic>? orderBody;
+
       final mockClient = MockClient((http.Request request) async {
-        expect(
-          request.headers['Content-Type'],
-          startsWith('application/json'),
-        );
         expect(request.headers['X-Local-Token'], 'tok');
+        if (request.method != 'GET') {
+          expect(
+            request.headers['Content-Type'],
+            startsWith('application/json'),
+          );
+        }
         recorded.add('${request.method} ${request.url.path}');
-        if (request.url.path == '/api/locations/ping') {
-          return http.Response(
-            jsonEncode(<String, dynamic>{
-              'results': <Map<String, dynamic>>[
-                <String, dynamic>{
-                  'country_code': 'DE',
-                  'latency_ms': 55,
-                  'ok': true,
-                },
-              ],
-            }),
-            200,
-          );
+
+        switch (request.url.path) {
+          case '/api/locations':
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'locations': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'code': 'DE',
+                    'name': 'Germany',
+                    'city': 'Frankfurt',
+                    'recommended': true,
+                    'ping_ms': 52,
+                  },
+                ],
+              }),
+              200,
+            );
+          case '/api/locations/ping':
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'locations': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'code': 'DE',
+                    'ping_ms': 55,
+                    'error': '',
+                  },
+                ],
+              }),
+              200,
+            );
+          case '/api/accounts/order':
+            orderBody = jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response('{"ok":true}', 200);
+          case '/api/settings':
+            if (request.method == 'GET') {
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'config': <String, dynamic>{
+                    'version': 2,
+                    'proxy': <String, dynamic>{'transport': 'h2'},
+                    'dns': <String, dynamic>{
+                      'servers': <String>[
+                        'https://cloudflare-dns.com/dns-query',
+                      ],
+                    },
+                    'routing': <String, dynamic>{
+                      'enabled': true,
+                      'region': 'ir',
+                      'direct': <String>['domain:example.ir'],
+                    },
+                  },
+                }),
+                200,
+              );
+            }
+            savedSettingsBody =
+                jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response('{"saved":true}', 200);
+          case '/api/routing/test':
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'host': 'example.ir',
+                'route': 'direct',
+                'rule': 'geosite:ir',
+              }),
+              200,
+            );
+          case '/api/dns/test':
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'servers': <String>['https://cloudflare-dns.com/dns-query'],
+                'results': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'host': 'api.accounts.firefox.com',
+                    'addrs': <String>['34.117.1.1'],
+                    'source': 'https://cloudflare-dns.com/dns-query',
+                    'ms': 38,
+                  },
+                ],
+              }),
+              200,
+            );
+          default:
+            return http.Response('{}', 200);
         }
-        if (request.url.path == '/api/dns/test') {
-          return http.Response(
-            jsonEncode(<String, dynamic>{
-              'ok': true,
-              'resolver': 'https://cloudflare-dns.com/dns-query',
-              'latency_ms': 38,
-            }),
-            200,
-          );
-        }
-        return http.Response('{}', 200);
       });
 
       final api = AmirvpnApiClient(
@@ -110,30 +212,64 @@ void main() {
         httpClient: mockClient,
       );
 
+      final locs = await api.getLocations();
+      expect(locs.single.countryCode, 'DE');
+      expect(locs.single.cities, <String>['Frankfurt']);
+      expect(locs.single.latencyMs, 52);
+
       await api.setPower(on: true);
       await api.selectLocation('fastest');
+
       final pings = await api.pingLocations();
       expect(pings.single.countryCode, 'DE');
       expect(pings.single.latencyMs, 55);
+      expect(pings.single.ok, isTrue);
 
-      await api.completeBrowserSignIn(<String, dynamic>{'code': 'oauth-code'});
+      await api.completeBrowserSignIn(<String, dynamic>{
+        'email': 'u@example.com',
+        'session_token': 'sess',
+      });
       await api.reorderAccounts(<String>['a1', 'a2']);
+      expect(orderBody?['ids'], <String>['a1', 'a2']);
+
       await api.removeAccount('a2');
-      await api.saveSettings(const CoreSettingsModel(transport: 'h2'));
+
+      final settings = await api.getSettings();
+      expect(settings.transport, 'h2');
+      expect(settings.bypassIran, isTrue);
+      expect(settings.customBypassDomains, <String>['domain:example.ir']);
+
+      await api.saveSettings(settings.copyWith(transport: 'h3'));
+      final putConfig = savedSettingsBody?['config'] as Map<String, dynamic>?;
+      expect((putConfig?['proxy'] as Map<String, dynamic>?)?['transport'], 'h3');
+      expect(
+        (putConfig?['dns'] as Map<String, dynamic>?)?['servers'],
+        <String>['https://cloudflare-dns.com/dns-query'],
+      );
+
+      final route = await api.testRoute('example.ir');
+      expect(route.direct, isTrue);
+      expect(route.rule, 'geosite:ir');
+
       final dns = await api.testDns();
       expect(dns.ok, isTrue);
+      expect(dns.latencyMs, 38);
+
       await api.requestAppExit();
 
       expect(
         recorded,
         containsAll(<String>[
+          'GET /api/locations',
           'POST /api/power',
           'POST /api/location',
           'POST /api/locations/ping',
           'POST /api/signin/browser',
           'POST /api/accounts/order',
           'DELETE /api/accounts/a2',
+          'GET /api/settings',
           'PUT /api/settings',
+          'POST /api/routing/test',
           'POST /api/dns/test',
           'POST /api/app/exit',
         ]),

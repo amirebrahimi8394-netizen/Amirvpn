@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -14,17 +16,44 @@ class CoreEndpoint {
 }
 
 /// Platform bridge connecting Flutter UI to the native Go core:
-/// - Android: MethodChannel -> CoreService (VpnService + gomobile core.aar + hev-socks5-tunnel)
-/// - Windows/Linux: spawns `amirvpn-core -app -data <dataDir>` and reads `local-api.token`
+/// - Android: MethodChannel -> AmirvpnVpnService (VpnService + gomobile core.aar + hev-socks5-tunnel)
+/// - Windows/Linux: spawns `amirvpn-core -app -data-dir <dataDir>`, waits for
+///   `local-api.token`, and resolves the real dashboard address (`127.0.0.1:10820`
+///   by default, or from `dashboard.addr` / `config.json`).
 class CoreBridge {
+  static const String defaultBaseUrl = 'http://127.0.0.1:10820';
+
   static const MethodChannel _androidChannel =
       MethodChannel('com.amirvpn.app/android');
 
   Process? _desktopCoreProcess;
+  String? _desktopDataDir;
 
   bool get isAndroid => !kIsWeb && Platform.isAndroid;
   bool get isDesktop =>
       !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
+  /// Candidate binary paths for `amirvpn-core` relative to the app executable
+  /// directory. Release builds place the binary under `core/amirvpn-core(.exe)`
+  /// while dev/flat layouts may place it directly beside `amirvpn(.exe)`.
+  static List<String> candidateCorePaths(
+    String executableDir, {
+    required bool isWindows,
+  }) {
+    final sep = isWindows ? r'\' : '/';
+    final binaryName = isWindows ? 'amirvpn-core.exe' : 'amirvpn-core';
+    return <String>[
+      '$executableDir${sep}core$sep$binaryName',
+      '$executableDir$sep$binaryName',
+    ];
+  }
+
+  /// CLI arguments passed to `amirvpn-core` when launched by the desktop app.
+  static List<String> desktopCoreArgs(String dataDir) => <String>[
+        '-app',
+        '-data-dir',
+        dataDir,
+      ];
 
   Future<CoreEndpoint> ensureCoreStarted() async {
     if (isAndroid) {
@@ -33,24 +62,48 @@ class CoreBridge {
           await _androidChannel.invokeMethod<String>('dashboardAddress') ?? '';
       final token =
           await _androidChannel.invokeMethod<String>('localToken') ?? '';
-      final baseUrl = address.isNotEmpty ? address : 'http://127.0.0.1:19850';
+      final baseUrl = _normalizeDashboardUrl(address);
       return CoreEndpoint(baseUrl: baseUrl, localToken: token);
     }
 
     if (isDesktop) {
-      final dataDir = _defaultDesktopDataDir();
-      await _startDesktopCoreIfPresent(dataDir);
-      final token = await _readLocalToken(dataDir);
-      return CoreEndpoint(
-        baseUrl: 'http://127.0.0.1:19850',
-        localToken: token,
+      final dataDir = _desktopDataDir ??= _defaultDesktopDataDir();
+      final started = await _startDesktopCoreIfPresent(dataDir);
+      final token = await _waitForLocalToken(
+        dataDir,
+        timeout: started
+            ? const Duration(seconds: 8)
+            : const Duration(milliseconds: 500),
       );
+      final baseUrl = await _resolveDashboardUrl(dataDir);
+      return CoreEndpoint(baseUrl: baseUrl, localToken: token);
     }
 
     return const CoreEndpoint(
-      baseUrl: 'http://127.0.0.1:19850',
+      baseUrl: defaultBaseUrl,
       localToken: '',
     );
+  }
+
+  /// Re-reads the current endpoint and `local-api.token` without respawning.
+  Future<CoreEndpoint> refreshEndpoint() async {
+    if (isAndroid) {
+      final address =
+          await _androidChannel.invokeMethod<String>('dashboardAddress') ?? '';
+      final token =
+          await _androidChannel.invokeMethod<String>('localToken') ?? '';
+      return CoreEndpoint(
+        baseUrl: _normalizeDashboardUrl(address),
+        localToken: token,
+      );
+    }
+    if (isDesktop) {
+      final dataDir = _desktopDataDir ??= _defaultDesktopDataDir();
+      final token = await _readLocalToken(dataDir);
+      final baseUrl = await _resolveDashboardUrl(dataDir);
+      return CoreEndpoint(baseUrl: baseUrl, localToken: token);
+    }
+    return const CoreEndpoint(baseUrl: defaultBaseUrl, localToken: '');
   }
 
   Future<void> setAndroidVpnPower({required bool on}) async {
@@ -62,9 +115,10 @@ class CoreBridge {
 
   Future<void> setAndroidExcludedApps(List<String> packages) async {
     if (!isAndroid) return;
-    await _androidChannel.invokeMethod<void>('setExcludedApps', <String, dynamic>{
-      'packages': packages,
-    });
+    await _androidChannel.invokeMethod<void>(
+      'setExcludedApps',
+      <String, dynamic>{'packages': packages},
+    );
   }
 
   Future<void> stopDesktopCore() async {
@@ -87,22 +141,60 @@ class CoreBridge {
     return '$home${Platform.pathSeparator}.local${Platform.pathSeparator}share${Platform.pathSeparator}amirvpn';
   }
 
-  Future<void> _startDesktopCoreIfPresent(String dataDir) async {
-    if (_desktopCoreProcess != null) return;
+  Future<bool> _startDesktopCoreIfPresent(String dataDir) async {
+    if (_desktopCoreProcess != null) return false;
     final exeDir = File(Platform.resolvedExecutable).parent.path;
-    final binaryName = Platform.isWindows ? 'amirvpn-core.exe' : 'amirvpn-core';
-    final candidate = File('$exeDir${Platform.pathSeparator}$binaryName');
-    if (!await candidate.exists()) {
-      return;
+    final candidates = candidateCorePaths(
+      exeDir,
+      isWindows: Platform.isWindows,
+    );
+    File? binary;
+    for (final path in candidates) {
+      final candidate = File(path);
+      if (await candidate.exists()) {
+        binary = candidate;
+        break;
+      }
     }
+    if (binary == null) {
+      return false;
+    }
+
     try {
       await Directory(dataDir).create(recursive: true);
-      _desktopCoreProcess = await Process.start(
-        candidate.path,
-        <String>['-app', '-data', dataDir],
+      final proc = await Process.start(
+        binary.path,
+        desktopCoreArgs(dataDir),
+        workingDirectory: binary.parent.path,
       );
+      _desktopCoreProcess = proc;
+      // Drain pipes so the child process never blocks on stdout/stderr.
+      proc.stdout.listen((_) {});
+      proc.stderr.listen((_) {});
+      unawaited(
+        proc.exitCode.then((_) {
+          if (identical(_desktopCoreProcess, proc)) {
+            _desktopCoreProcess = null;
+          }
+        }),
+      );
+      return true;
     } catch (_) {
       _desktopCoreProcess = null;
+      return false;
+    }
+  }
+
+  Future<String> _waitForLocalToken(
+    String dataDir, {
+    required Duration timeout,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (true) {
+      final token = await _readLocalToken(dataDir);
+      if (token.isNotEmpty) return token;
+      if (DateTime.now().isAfter(deadline)) return '';
+      await Future<void>.delayed(const Duration(milliseconds: 150));
     }
   }
 
@@ -114,5 +206,52 @@ class CoreBridge {
     } catch (_) {
       return '';
     }
+  }
+
+  Future<String> _resolveDashboardUrl(String dataDir) async {
+    // 1. Prefer explicit dashboard.addr if written by the core.
+    final addrFile = File('$dataDir${Platform.pathSeparator}dashboard.addr');
+    if (await addrFile.exists()) {
+      try {
+        final raw = (await addrFile.readAsString()).trim();
+        if (raw.isNotEmpty) {
+          return _normalizeDashboardUrl(raw);
+        }
+      } catch (_) {}
+    }
+
+    // 2. Fallback to config.json -> dashboard.listen.
+    final configFile = File('$dataDir${Platform.pathSeparator}config.json');
+    if (await configFile.exists()) {
+      try {
+        final decoded = jsonDecode(await configFile.readAsString());
+        if (decoded is Map<String, dynamic>) {
+          final dashboard = decoded['dashboard'];
+          if (dashboard is Map<String, dynamic>) {
+            final listen = (dashboard['listen'] as String?)?.trim() ?? '';
+            if (listen.isNotEmpty) {
+              return _normalizeDashboardUrl(listen);
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    return defaultBaseUrl;
+  }
+
+  static String _normalizeDashboardUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return defaultBaseUrl;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith(':')) {
+      return 'http://127.0.0.1$trimmed';
+    }
+    if (trimmed.startsWith('0.0.0.0:')) {
+      return 'http://127.0.0.1:${trimmed.substring('0.0.0.0:'.length)}';
+    }
+    return 'http://$trimmed';
   }
 }
