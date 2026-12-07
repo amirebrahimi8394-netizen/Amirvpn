@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../core/models.dart';
 import '../../core/vpn_controller.dart';
 import '../../l10n/app_localizations.dart';
+import '../../platform/tun_service.dart';
 import '../../theme/app_theme.dart';
 
 class HomePage extends StatelessWidget {
@@ -191,6 +193,31 @@ class HomePage extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
+                if (status.traffic != null) ...<Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: _MetricTile(
+                          label: l10n.downloadLabel,
+                          value: _formatTraffic(
+                            status.traffic!.receivedBytes,
+                            status.traffic!.downloadRate,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: _MetricTile(
+                          label: l10n.uploadLabel,
+                          value: _formatTraffic(
+                            status.traffic!.sentBytes,
+                            status.traffic!.uploadRate,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 Row(
                   children: <Widget>[
                     OutlinedButton.icon(
@@ -222,6 +249,15 @@ class HomePage extends StatelessWidget {
               ],
             ),
           ),
+          if (controller.bridge.isDesktop ||
+              status.systemProxySupported ||
+              status.tunSupported) ...<Widget>[
+            const SizedBox(height: 16),
+            _DesktopConnectionModeCard(
+              controller: controller,
+              status: status,
+            ),
+          ],
           const SizedBox(height: 16),
           SurfaceCard(
             child: Column(
@@ -397,4 +433,145 @@ class _MetricTile extends StatelessWidget {
       ],
     );
   }
+}
+
+class _DesktopConnectionModeCard extends StatelessWidget {
+  const _DesktopConnectionModeCard({
+    required this.controller,
+    required this.status,
+  });
+
+  final VpnController controller;
+  final VpnStatus status;
+
+  Future<void> _selectMode(BuildContext context, String mode) async {
+    final l10n = AppLocalizations.of(context);
+    final result = await controller.setConnectionMode(mode);
+    if (!context.mounted) return;
+    if (result is TunServiceCancelled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.tunInstallCancelled)),
+      );
+    } else if (result is TunServiceFailed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result.error)),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final currentMode =
+        const <String>{'tun', 'set', 'clear'}.contains(status.systemProxy)
+            ? status.systemProxy
+            : 'clear';
+    final tun = status.tun;
+    final tunLabel = !tun.installed
+        ? l10n.tunStatusNotInstalled
+        : tun.isOn
+            ? l10n.tunStatusActive
+            : tun.isStarting
+                ? l10n.tunStatusStarting
+                : l10n.tunStatusOff;
+    final tunColor = tun.isOn
+        ? scheme.primary
+        : tun.hasError
+            ? scheme.error
+            : scheme.onSurfaceVariant;
+
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.lan_outlined, color: scheme.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  l10n.connectionModeSection,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+              Text(
+                tunLabel,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: tunColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SegmentedButton<String>(
+            segments: <ButtonSegment<String>>[
+              ButtonSegment<String>(
+                value: 'tun',
+                label: Text(l10n.modeTun),
+              ),
+              ButtonSegment<String>(
+                value: 'set',
+                label: Text(l10n.modeSystemProxy),
+              ),
+              ButtonSegment<String>(
+                value: 'clear',
+                label: Text(l10n.modeProxyOnly),
+              ),
+            ],
+            selected: <String>{currentMode},
+            onSelectionChanged: controller.busy
+                ? null
+                : (Set<String> selection) =>
+                    _selectMode(context, selection.first),
+          ),
+          if (!tun.installed) ...<Widget>[
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed:
+                  controller.busy ? null : () => _selectMode(context, 'tun'),
+              icon: const Icon(Icons.security_rounded, size: 18),
+              label: Text(l10n.installEnableTunAction),
+            ),
+          ],
+          if (tun.hasError && tun.message.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 8),
+            Text(
+              tun.message,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: scheme.error),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+String _formatTraffic(int totalBytes, int rateBytesPerSec) {
+  final total = _formatBytes(totalBytes);
+  if (rateBytesPerSec > 0) {
+    return '$total (${_formatBytes(rateBytesPerSec)}/s)';
+  }
+  return total;
+}
+
+String _formatBytes(int bytes) {
+  if (bytes <= 0) return '0 B';
+  const units = <String>['B', 'KB', 'MB', 'GB', 'TB'];
+  var value = bytes.toDouble();
+  var unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex++;
+  }
+  final formatted =
+      value >= 100 || unitIndex == 0 ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
+  return '$formatted ${units[unitIndex]}';
 }

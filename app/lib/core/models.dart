@@ -1,3 +1,48 @@
+String _asString(Object? value, [String fallback = '']) {
+  if (value is String) return value;
+  if (value == null) return fallback;
+  if (value is num || value is bool) return value.toString();
+  return fallback;
+}
+
+int _asInt(Object? value, [int fallback = 0]) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value.trim()) ?? fallback;
+  return fallback;
+}
+
+double _asDouble(Object? value, [double fallback = 0.0]) {
+  if (value is double) return value;
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value.trim()) ?? fallback;
+  return fallback;
+}
+
+bool _asBool(Object? value, [bool fallback = false]) {
+  if (value is bool) return value;
+  if (value is num) return value != 0;
+  if (value is String) {
+    final lower = value.trim().toLowerCase();
+    if (lower == 'true' || lower == '1') return true;
+    if (lower == 'false' || lower == '0') return false;
+  }
+  return fallback;
+}
+
+Map<String, dynamic>? _asMap(Object? value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) {
+    return value.map((Object? k, Object? v) => MapEntry(k.toString(), v));
+  }
+  return null;
+}
+
+List<dynamic> _asList(Object? value) {
+  if (value is List<dynamic>) return value;
+  return const <dynamic>[];
+}
+
 class ProxyInfo {
   const ProxyInfo({
     required this.listen,
@@ -17,12 +62,12 @@ class ProxyInfo {
 
   factory ProxyInfo.fromJson(Map<String, dynamic> json) {
     return ProxyInfo(
-      listen: (json['listen'] as String?) ?? '',
-      upstream: (json['upstream'] as String?) ?? '',
-      countryCode: (json['country_code'] as String?) ?? '',
-      countryName: (json['country_name'] as String?) ?? '',
-      cityName: (json['city_name'] as String?) ?? '',
-      transport: (json['transport'] as String?) ?? 'h2',
+      listen: _asString(json['listen']),
+      upstream: _asString(json['upstream']),
+      countryCode: _asString(json['country_code']),
+      countryName: _asString(json['country_name']),
+      cityName: _asString(json['city_name']),
+      transport: _asString(json['transport'], 'h2'),
     );
   }
 }
@@ -46,14 +91,12 @@ class ExitInfo {
 
   factory ExitInfo.fromJson(Map<String, dynamic> json) {
     return ExitInfo(
-      ipv4: (json['ipv4'] as String?) ?? (json['exit_ipv4'] as String?) ?? '',
-      ipv6: (json['ipv6'] as String?) ?? (json['exit_ipv6'] as String?) ?? '',
-      countryCode: (json['country_code'] as String?) ?? '',
-      countryName: (json['country_name'] as String?) ?? '',
-      city: (json['city'] as String?) ?? '',
-      latencyMs: (json['latency_ms'] as num?)?.toInt() ??
-          (json['total_ms'] as num?)?.toInt() ??
-          0,
+      ipv4: _asString(json['ipv4'], _asString(json['exit_ipv4'])),
+      ipv6: _asString(json['ipv6'], _asString(json['exit_ipv6'])),
+      countryCode: _asString(json['country_code']),
+      countryName: _asString(json['country_name']),
+      city: _asString(json['city']),
+      latencyMs: _asInt(json['latency_ms'], _asInt(json['total_ms'])),
     );
   }
 }
@@ -64,27 +107,76 @@ class TrafficInfo {
     required this.receivedBytes,
     required this.uploadRate,
     required this.downloadRate,
+    this.directUpBytes = 0,
+    this.directDownBytes = 0,
   });
 
   final int sentBytes;
   final int receivedBytes;
   final int uploadRate;
   final int downloadRate;
+  final int directUpBytes;
+  final int directDownBytes;
 
+  /// Parses Go core `proxy.Traffic` (`up`, `down`, `direct_up`, `direct_down`,
+  /// `up_rate`, `down_rate`) with fallbacks for older field names.
   factory TrafficInfo.fromJson(Map<String, dynamic> json) {
     return TrafficInfo(
-      sentBytes: (json['sent'] as num?)?.toInt() ??
-          (json['tx_bytes'] as num?)?.toInt() ??
-          0,
-      receivedBytes: (json['received'] as num?)?.toInt() ??
-          (json['rx_bytes'] as num?)?.toInt() ??
-          0,
-      uploadRate: (json['upload_rate'] as num?)?.toInt() ??
-          (json['tx_rate'] as num?)?.toInt() ??
-          0,
-      downloadRate: (json['download_rate'] as num?)?.toInt() ??
-          (json['rx_rate'] as num?)?.toInt() ??
-          0,
+      sentBytes: _asInt(
+        json['up'],
+        _asInt(json['sent'], _asInt(json['tx_bytes'])),
+      ),
+      receivedBytes: _asInt(
+        json['down'],
+        _asInt(json['received'], _asInt(json['rx_bytes'])),
+      ),
+      uploadRate: _asInt(
+        json['up_rate'],
+        _asInt(json['upload_rate'], _asInt(json['tx_rate'])),
+      ),
+      downloadRate: _asInt(
+        json['down_rate'],
+        _asInt(json['download_rate'], _asInt(json['rx_rate'])),
+      ),
+      directUpBytes: _asInt(json['direct_up']),
+      directDownBytes: _asInt(json['direct_down']),
+    );
+  }
+}
+
+class TunInfo {
+  const TunInfo({
+    this.state = 'off',
+    this.code = '',
+    this.message = '',
+    this.serviceVersion = '',
+    this.installed = false,
+    this.programsSupported = false,
+  });
+
+  final String state;
+  final String code;
+  final String message;
+  final String serviceVersion;
+  final bool installed;
+  final bool programsSupported;
+
+  bool get isOn => state == 'on' || state == 'running';
+  bool get isStarting => state == 'starting';
+  bool get hasError => state == 'error';
+
+  factory TunInfo.fromJson(Map<String, dynamic> json) {
+    final stateVal = _asString(
+      json['state'],
+      _asBool(json['running']) || _asBool(json['active']) ? 'on' : 'off',
+    );
+    return TunInfo(
+      state: stateVal,
+      code: _asString(json['code']),
+      message: _asString(json['message']),
+      serviceVersion: _asString(json['service_version']),
+      installed: _asBool(json['installed']),
+      programsSupported: _asBool(json['programs_supported']),
     );
   }
 }
@@ -117,24 +209,25 @@ class AccountItem {
   final int limitBytes;
 
   factory AccountItem.fromJson(Map<String, dynamic> json) {
-    final usage = json['usage'] as Map<String, dynamic>?;
+    final usage = _asMap(json['usage']);
     return AccountItem(
-      id: (json['id'] as String?) ?? '',
-      name: (json['name'] as String?) ?? '',
-      email: (json['email'] as String?) ?? '',
-      position: (json['position'] as num?)?.toInt() ?? 0,
-      enabled: (json['enabled'] as bool?) ?? true,
-      active: (json['active'] as bool?) ?? false,
-      status: (json['status'] as String?) ?? 'ready',
-      usedPercent: (json['used_percent'] as num?)?.toDouble() ?? 0.0,
-      reason: (json['reason'] as String?) ?? '',
-      usedBytes: (usage?['used'] as num?)?.toInt() ??
-          (usage?['bytes_used'] as num?)?.toInt() ??
-          0,
-      limitBytes: (usage?['limit'] as num?)?.toInt() ??
-          (usage?['limit_bytes'] as num?)?.toInt() ??
-          (usage?['bytes_limit'] as num?)?.toInt() ??
-          0,
+      id: _asString(json['id']),
+      name: _asString(json['name']),
+      email: _asString(json['email']),
+      position: _asInt(json['position']),
+      enabled: _asBool(json['enabled'], true),
+      active: _asBool(json['active']),
+      status: _asString(json['status'], 'ready'),
+      usedPercent: _asDouble(json['used_percent']),
+      reason: _asString(json['reason']),
+      usedBytes: _asInt(
+        usage?['used'],
+        _asInt(usage?['bytes_used'], _asInt(usage?['used_bytes'])),
+      ),
+      limitBytes: _asInt(
+        usage?['limit'],
+        _asInt(usage?['limit_bytes'], _asInt(usage?['bytes_limit'])),
+      ),
     );
   }
 }
@@ -143,6 +236,8 @@ class VpnStatus {
   const VpnStatus({
     required this.state,
     required this.selection,
+    this.stateCode = '',
+    this.stateMessage = '',
     this.selectionName = '',
     this.proxy,
     this.activeAccount,
@@ -153,10 +248,15 @@ class VpnStatus {
     this.version = '',
     this.connectPending = false,
     this.connectFailure = '',
-    this.tunActive = false,
+    this.tunSupported = false,
+    this.tun = const TunInfo(),
+    this.systemProxy = 'clear',
+    this.systemProxySupported = false,
   });
 
   final String state;
+  final String stateCode;
+  final String stateMessage;
   final String selection;
   final String selectionName;
   final ProxyInfo? proxy;
@@ -168,42 +268,61 @@ class VpnStatus {
   final String version;
   final bool connectPending;
   final String connectFailure;
-  final bool tunActive;
+  final bool tunSupported;
+  final TunInfo tun;
+  final String systemProxy;
+  final bool systemProxySupported;
 
+  bool get tunActive => tun.isOn;
   bool get isConnected => state == 'running' || state == 'connected';
   bool get isConnecting =>
       connectPending || state == 'starting' || state == 'connecting';
 
+  /// Parses Go core `GET /api/status` (`StatusView`) safely whether `state` is
+  /// a Map (`{"phase": "running", "code": "...", "message": "..."}`) or a String.
   factory VpnStatus.fromJson(Map<String, dynamic> json) {
-    final accountsMap = json['accounts'] as Map<String, dynamic>?;
-    final totalAccounts = (accountsMap?['total'] as num?)?.toInt() ??
-        (accountsMap?['ready'] as num?)?.toInt() ??
-        (json['active_account'] != null ? 1 : 0);
-    final tunMap = json['tun'] as Map<String, dynamic>?;
+    final rawState = json['state'];
+    final stateMap = _asMap(rawState);
+    final phase = stateMap != null
+        ? _asString(stateMap['phase'], 'off')
+        : _asString(rawState, 'off');
+    final stateCode = stateMap != null ? _asString(stateMap['code']) : '';
+    final stateMessage = stateMap != null ? _asString(stateMap['message']) : '';
+
+    final accountsMap = _asMap(json['accounts']);
+    final activeAccMap = _asMap(json['active_account']);
+    final totalAccounts = accountsMap != null
+        ? _asInt(
+            accountsMap['total'],
+            _asInt(accountsMap['ready'], activeAccMap != null ? 1 : 0),
+          )
+        : (activeAccMap != null ? 1 : 0);
+
+    final proxyMap = _asMap(json['proxy']);
+    final exitMap = _asMap(json['exit']);
+    final trafficMap = _asMap(json['traffic']);
+    final tunMap = _asMap(json['tun']);
+
     return VpnStatus(
-      state: (json['state'] as String?) ?? 'off',
-      selection: (json['selection'] as String?) ?? '',
-      selectionName: (json['selection_name'] as String?) ?? '',
-      proxy: json['proxy'] is Map<String, dynamic>
-          ? ProxyInfo.fromJson(json['proxy'] as Map<String, dynamic>)
-          : null,
-      activeAccount: json['active_account'] is Map<String, dynamic>
-          ? AccountItem.fromJson(json['active_account'] as Map<String, dynamic>)
-          : null,
-      exit: json['exit'] is Map<String, dynamic>
-          ? ExitInfo.fromJson(json['exit'] as Map<String, dynamic>)
-          : null,
-      traffic: json['traffic'] is Map<String, dynamic>
-          ? TrafficInfo.fromJson(json['traffic'] as Map<String, dynamic>)
-          : null,
+      state: phase,
+      stateCode: stateCode,
+      stateMessage: stateMessage,
+      selection: _asString(json['selection']),
+      selectionName: _asString(json['selection_name']),
+      proxy: proxyMap != null ? ProxyInfo.fromJson(proxyMap) : null,
+      activeAccount:
+          activeAccMap != null ? AccountItem.fromJson(activeAccMap) : null,
+      exit: exitMap != null ? ExitInfo.fromJson(exitMap) : null,
+      traffic: trafficMap != null ? TrafficInfo.fromJson(trafficMap) : null,
       accountCount: totalAccounts,
-      dns: (json['dns'] as String?) ?? '',
-      version: (json['version'] as String?) ?? '',
-      connectPending: (json['connect_pending'] as bool?) ?? false,
-      connectFailure: (json['connect_failure'] as String?) ?? '',
-      tunActive: (tunMap?['running'] as bool?) ??
-          (tunMap?['active'] as bool?) ??
-          false,
+      dns: _asString(json['dns']),
+      version: _asString(json['version']),
+      connectPending: _asBool(json['connect_pending']),
+      connectFailure: _asString(json['connect_failure']),
+      tunSupported: _asBool(json['tun_supported']),
+      tun: tunMap != null ? TunInfo.fromJson(tunMap) : const TunInfo(),
+      systemProxy: _asString(json['system_proxy'], 'clear'),
+      systemProxySupported: _asBool(json['system_proxy_supported']),
     );
   }
 }
@@ -241,34 +360,28 @@ class ServerLocation {
   /// as well as `{country_code, country_name, cities, latency_ms}`.
   factory ServerLocation.fromJson(Map<String, dynamic> json) {
     final parsedCities = <String>[];
-    final singleCity = (json['city'] as String?)?.trim() ?? '';
+    final singleCity = _asString(json['city']).trim();
     if (singleCity.isNotEmpty) {
       parsedCities.add(singleCity);
     }
-    final rawCities = json['cities'] as List<dynamic>? ?? const <dynamic>[];
-    for (final item in rawCities) {
-      final name = item is Map<String, dynamic>
-          ? ((item['name'] as String?) ?? '').trim()
-          : item.toString().trim();
+    for (final item in _asList(json['cities'])) {
+      final itemMap = _asMap(item);
+      final name = itemMap != null
+          ? _asString(itemMap['name']).trim()
+          : _asString(item).trim();
       if (name.isNotEmpty && !parsedCities.contains(name)) {
         parsedCities.add(name);
       }
     }
-    final rawLatency =
-        (json['ping_ms'] as num?) ?? (json['latency_ms'] as num?);
+    final rawLatency = _asInt(json['ping_ms'], _asInt(json['latency_ms'], -1));
     return ServerLocation(
-      countryCode: ((json['code'] as String?) ??
-              (json['country_code'] as String?) ??
-              '')
-          .toUpperCase(),
-      countryName: (json['name'] as String?) ??
-          (json['country_name'] as String?) ??
-          '',
+      countryCode:
+          _asString(json['code'], _asString(json['country_code'])).toUpperCase(),
+      countryName: _asString(json['name'], _asString(json['country_name'])),
       cities: parsedCities,
-      latencyMs:
-          rawLatency != null && rawLatency > 0 ? rawLatency.toInt() : null,
-      recommended: (json['recommended'] as bool?) ?? false,
-      pingError: (json['ping_error'] as String?) ?? '',
+      latencyMs: rawLatency > 0 ? rawLatency : null,
+      recommended: _asBool(json['recommended']),
+      pingError: _asString(json['ping_error']),
     );
   }
 }
@@ -289,19 +402,16 @@ class PingResult {
   /// Parses Go core `proxy.LocationPing`:
   /// `{code, ping_ms, error}` (or `{country_code, latency_ms, ok}`).
   factory PingResult.fromJson(Map<String, dynamic> json) {
-    final ms = (json['ping_ms'] as num?)?.toInt() ??
-        (json['latency_ms'] as num?)?.toInt() ??
-        0;
-    final err = (json['error'] as String?) ?? '';
-    final explicitOk = json['ok'] as bool?;
+    final ms = _asInt(json['ping_ms'], _asInt(json['latency_ms']));
+    final err = _asString(json['error']);
+    final hasExplicitOk = json['ok'] is bool;
     return PingResult(
-      countryCode: ((json['code'] as String?) ??
-              (json['country_code'] as String?) ??
-              (json['country'] as String?) ??
-              '')
-          .toUpperCase(),
+      countryCode: _asString(
+        json['code'],
+        _asString(json['country_code'], _asString(json['country'])),
+      ).toUpperCase(),
       latencyMs: ms,
-      ok: explicitOk ?? (err.isEmpty && ms > 0),
+      ok: hasExplicitOk ? _asBool(json['ok']) : (err.isEmpty && ms > 0),
       error: err,
     );
   }
@@ -344,47 +454,53 @@ class CoreSettingsModel {
   /// Parses Go core `GET /api/settings` (`settingsView`: `{config: {...}}`)
   /// or a direct `config` map.
   factory CoreSettingsModel.fromJson(Map<String, dynamic> json) {
-    final configMap = json['config'] is Map<String, dynamic>
-        ? Map<String, dynamic>.from(json['config'] as Map<String, dynamic>)
-        : Map<String, dynamic>.from(json);
+    final configMap = _asMap(json['config']) ?? Map<String, dynamic>.from(json);
 
-    final proxyMap = configMap['proxy'] as Map<String, dynamic>?;
-    final dnsMap = configMap['dns'] as Map<String, dynamic>?;
-    final routingMap = configMap['routing'] as Map<String, dynamic>?;
+    final proxyMap = _asMap(configMap['proxy']);
+    final dnsMap = _asMap(configMap['dns']);
+    final routingMap = _asMap(configMap['routing']);
 
-    final rawServers =
-        (dnsMap?['servers'] as List<dynamic>?) ?? const <dynamic>[];
-    final firstServer = rawServers
-        .map((e) => e.toString().trim())
-        .firstWhere((e) => e.isNotEmpty, orElse: () => '');
+    final firstServer = _asList(dnsMap?['servers'])
+        .map((Object? e) => _asString(e).trim())
+        .firstWhere((String e) => e.isNotEmpty, orElse: () => '');
 
     final dohUrl = firstServer.isNotEmpty
         ? firstServer
-        : ((dnsMap?['doh_url'] as String?) ??
-            (dnsMap?['upstream'] as String?) ??
-            'https://cloudflare-dns.com/dns-query');
+        : _asString(
+            dnsMap?['doh_url'],
+            _asString(
+              dnsMap?['upstream'],
+              'https://cloudflare-dns.com/dns-query',
+            ),
+          );
 
-    final routingEnabled = (routingMap?['enabled'] as bool?) ??
-        (routingMap?['bypass_iran'] as bool?) ??
-        false;
-    final routingRegion = (routingMap?['region'] as String?) ?? 'ir';
+    final routingEnabled = _asBool(
+      routingMap?['enabled'],
+      _asBool(routingMap?['bypass_iran']),
+    );
+    final routingRegion = _asString(routingMap?['region'], 'ir');
     final bypassIran =
         routingEnabled && (routingRegion.isEmpty || routingRegion == 'ir');
 
-    final rawDirect = (routingMap?['direct'] as List<dynamic>?) ??
-        (routingMap?['bypass_domains'] as List<dynamic>?) ??
-        const <dynamic>[];
-    final rawApps =
-        (routingMap?['bypass_apps'] as List<dynamic>?) ?? const <dynamic>[];
+    final rawDirect = _asList(routingMap?['direct']).isNotEmpty
+        ? _asList(routingMap?['direct'])
+        : _asList(routingMap?['bypass_domains']);
+    final rawApps = _asList(routingMap?['bypass_apps']);
 
-    final parsedTransport = (proxyMap?['transport'] as String?) ?? 'h2';
+    final parsedTransport = _asString(proxyMap?['transport'], 'h2');
     return CoreSettingsModel(
       transport: _normalizeTransport(parsedTransport),
       dohUrl: dohUrl,
       bypassIran: bypassIran,
-      customBypassDomains: rawDirect.map((e) => e.toString()).toList(),
-      bypassApps: rawApps.map((e) => e.toString()).toList(),
-      rawConfig: configMap,
+      customBypassDomains: rawDirect
+          .map((Object? e) => _asString(e).trim())
+          .where((String e) => e.isNotEmpty)
+          .toList(),
+      bypassApps: rawApps
+          .map((Object? e) => _asString(e).trim())
+          .where((String e) => e.isNotEmpty)
+          .toList(),
+      rawConfig: Map<String, dynamic>.from(configMap),
     );
   }
 
@@ -405,13 +521,13 @@ class CoreSettingsModel {
     final merged = Map<String, dynamic>.from(rawConfig);
 
     final proxyMap = Map<String, dynamic>.from(
-      (merged['proxy'] as Map<String, dynamic>?) ?? <String, dynamic>{},
+      _asMap(merged['proxy']) ?? <String, dynamic>{},
     );
     proxyMap['transport'] = _normalizeTransport(transport);
     merged['proxy'] = proxyMap;
 
     final dnsMap = Map<String, dynamic>.from(
-      (merged['dns'] as Map<String, dynamic>?) ?? <String, dynamic>{},
+      _asMap(merged['dns']) ?? <String, dynamic>{},
     );
     final trimmedDoh = dohUrl.trim();
     dnsMap['servers'] =
@@ -419,12 +535,12 @@ class CoreSettingsModel {
     merged['dns'] = dnsMap;
 
     final routingMap = Map<String, dynamic>.from(
-      (merged['routing'] as Map<String, dynamic>?) ?? <String, dynamic>{},
+      _asMap(merged['routing']) ?? <String, dynamic>{},
     );
     routingMap['enabled'] = bypassIran || customBypassDomains.isNotEmpty;
     if (bypassIran) {
       routingMap['region'] = 'ir';
-    } else if ((routingMap['region'] as String?) == 'ir') {
+    } else if (_asString(routingMap['region']) == 'ir') {
       routingMap['region'] = '';
     }
     routingMap['direct'] = customBypassDomains;
@@ -451,26 +567,26 @@ class DnsTestResult {
   /// `{servers: [...], results: [{host, role, addrs, source, ms, error, filtered}]}`
   /// and also accepts `{ok, resolver, latency_ms, error}`.
   factory DnsTestResult.fromJson(Map<String, dynamic> json) {
-    final rawResults = json['results'];
-    if (rawResults is List<dynamic> && rawResults.isNotEmpty) {
-      final items = rawResults.whereType<Map<String, dynamic>>().toList();
-      final succeeded = items.where((item) {
-        final addrs = item['addrs'] as List<dynamic>?;
-        final err = (item['error'] as String?) ?? '';
-        return err.isEmpty && addrs != null && addrs.isNotEmpty;
+    final rawResults = _asList(json['results']);
+    if (rawResults.isNotEmpty) {
+      final items = rawResults.map(_asMap).whereType<Map<String, dynamic>>().toList();
+      final succeeded = items.where((Map<String, dynamic> item) {
+        final addrs = _asList(item['addrs']);
+        final err = _asString(item['error']);
+        return err.isEmpty && addrs.isNotEmpty;
       }).toList();
       final totalMs = succeeded.fold<int>(
         0,
-        (sum, item) => sum + ((item['ms'] as num?)?.toInt() ?? 0),
+        (int sum, Map<String, dynamic> item) => sum + _asInt(item['ms']),
       );
       final avgMs =
           succeeded.isNotEmpty ? (totalMs / succeeded.length).round() : 0;
       final firstSource = succeeded
-          .map((item) => (item['source'] as String?) ?? '')
-          .firstWhere((s) => s.isNotEmpty, orElse: () => '');
+          .map((Map<String, dynamic> item) => _asString(item['source']))
+          .firstWhere((String s) => s.isNotEmpty, orElse: () => '');
       final firstErr = items
-          .map((item) => (item['error'] as String?) ?? '')
-          .firstWhere((e) => e.isNotEmpty, orElse: () => '');
+          .map((Map<String, dynamic> item) => _asString(item['error']))
+          .firstWhere((String e) => e.isNotEmpty, orElse: () => '');
       return DnsTestResult(
         ok: succeeded.isNotEmpty,
         resolver: firstSource,
@@ -480,10 +596,10 @@ class DnsTestResult {
     }
 
     return DnsTestResult(
-      ok: (json['ok'] as bool?) ?? false,
-      resolver: (json['resolver'] as String?) ?? '',
-      latencyMs: (json['latency_ms'] as num?)?.toInt() ?? 0,
-      error: (json['error'] as String?) ?? '',
+      ok: _asBool(json['ok']),
+      resolver: _asString(json['resolver']),
+      latencyMs: _asInt(json['latency_ms']),
+      error: _asString(json['error']),
     );
   }
 }
@@ -505,19 +621,18 @@ class ConnectionTestResult {
   /// and also accepts `{ok, latency_ms, exit: {...}}`.
   factory ConnectionTestResult.fromJson(Map<String, dynamic> json) {
     ExitInfo? exit;
-    if (json['exit'] is Map<String, dynamic>) {
-      exit = ExitInfo.fromJson(json['exit'] as Map<String, dynamic>);
-    } else if (((json['exit_ipv4'] as String?)?.isNotEmpty ?? false) ||
-        ((json['exit_ipv6'] as String?)?.isNotEmpty ?? false)) {
+    final nestedExit = _asMap(json['exit']);
+    if (nestedExit != null) {
+      exit = ExitInfo.fromJson(nestedExit);
+    } else if (_asString(json['exit_ipv4']).isNotEmpty ||
+        _asString(json['exit_ipv6']).isNotEmpty) {
       exit = ExitInfo.fromJson(json);
     }
     return ConnectionTestResult(
-      ok: (json['ok'] as bool?) ?? false,
-      latencyMs: (json['total_ms'] as num?)?.toInt() ??
-          (json['latency_ms'] as num?)?.toInt() ??
-          0,
+      ok: _asBool(json['ok']),
+      latencyMs: _asInt(json['total_ms'], _asInt(json['latency_ms'])),
       exit: exit,
-      error: (json['error'] as String?) ?? '',
+      error: _asString(json['error']),
     );
   }
 }
@@ -538,12 +653,14 @@ class RouteTestResult {
   /// Parses Go core `POST /api/routing/test` (`destinationTest`):
   /// `{host, port, route: "direct"|"proxy"|"block", rule, resolved, note}`.
   factory RouteTestResult.fromJson(Map<String, dynamic> json, String target) {
-    final route = (json['route'] as String?) ?? (json['action'] as String?) ?? '';
+    final route = _asString(json['route'], _asString(json['action']));
     return RouteTestResult(
-      target: (json['host'] as String?) ?? (json['target'] as String?) ?? target,
-      direct: (json['direct'] as bool?) ?? (route == 'direct'),
-      rule: (json['rule'] as String?) ?? route,
-      note: (json['note'] as String?) ?? '',
+      target: _asString(json['host'], _asString(json['target'], target)),
+      direct: json['direct'] is bool
+          ? _asBool(json['direct'])
+          : (route == 'direct'),
+      rule: _asString(json['rule'], route),
+      note: _asString(json['note']),
     );
   }
 }
@@ -581,13 +698,13 @@ class SignInSessionState {
 
   factory SignInSessionState.fromJson(Map<String, dynamic> json) {
     return SignInSessionState(
-      id: (json['id'] as String?) ?? '',
-      email: (json['email'] as String?) ?? '',
-      step: (json['step'] as String?) ?? 'working',
-      message: (json['message'] as String?) ?? '',
-      error: (json['error'] as String?) ?? '',
-      errorCode: (json['error_code'] as String?) ?? '',
-      accountId: (json['account_id'] as String?) ?? '',
+      id: _asString(json['id']),
+      email: _asString(json['email']),
+      step: _asString(json['step'], 'working'),
+      message: _asString(json['message']),
+      error: _asString(json['error']),
+      errorCode: _asString(json['error_code']),
+      accountId: _asString(json['account_id']),
     );
   }
 }

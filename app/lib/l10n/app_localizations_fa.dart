@@ -165,4 +165,28 @@ class AppLocalizationsFa extends AppLocalizations {
   String get moveDownAction => 'انتقال به پایین';
   @override
   String usedPercentLabel(String percent) => '$percent٪ مصرف‌شده';
+  @override
+  String get connectionModeSection => 'حالت اتصال دسکتاپ';
+  @override
+  String get modeTun => 'TUN کل سیستم';
+  @override
+  String get modeSystemProxy => 'پروکسی سیستم';
+  @override
+  String get modeProxyOnly => 'فقط پروکسی';
+  @override
+  String get installEnableTunAction => 'نصب و فعال‌سازی TUN';
+  @override
+  String get tunStatusActive => 'TUN فعال';
+  @override
+  String get tunStatusStarting => 'در حال راه‌اندازی TUN...';
+  @override
+  String get tunStatusOff => 'TUN خاموش';
+  @override
+  String get tunStatusNotInstalled => 'سرویس TUN نصب نیست';
+  @override
+  String get tunInstallCancelled => 'نصب سرویس TUN لغو شد';
+  @override
+  String get uploadLabel => 'ارسال';
+  @override
+  String get downloadLabel => 'دریافت';
 }

@@ -1,65 +1,71 @@
 # قرارداد API محلی و IPC — Amirvpn
 
-این سند قرارداد رسمی ارتباط بین هسته Go (`core/`) و کلاینت Flutter (`app/`) در پلتفرم‌های Windows، Linux و Android است.
+این سند قرارداد دقیق و منطبق با پیاده‌سازی واقعی هسته Go (`core/`) و کلاینت Flutter (`app/`) در پلتفرم‌های Windows، Linux و Android است.
 
-## ۱. حمل‌ونقل و امنیت (Transport & Auth)
+## ۱. اجرا، مسیر باینری و احراز هویت (Lifecycle & Auth)
 
-- **آدرس شنود:** فقط روی Loopback (`127.0.0.1:<port>`، پیش‌فرض `127.0.0.1:19850` یا پورت پیکربندی‌شده در `config.json`).
-- **احراز هویت اجباری:** تمام درخواست‌های API از کلاینت محلی باید هدر زیر را ارسال کنند:
-  - `X-Local-Token: <hex-token>`
-  - توکن در هر اجرای هسته به‌صورت تصادفی ۳۲ بایتی (64 کاراکتر hex) ساخته و با دسترسی صرفاً مالک کاربر (`securefile.WritePrivate`) در فایل `local-api.token` داخل پوشه داده ذخیره می‌شود.
-- **نحوه اجرای هسته:**
-  - **Windows / Linux:** کلاینت Flutter باینری `amirvpn-core -app -data <dataDir>` را اجرا می‌کند و از طریق `stdin` pipe چرخه حیات آن را نگه می‌دارد (بسته‌شدن اپ باعث خروج تمیز هسته می‌شود).
-  - **Android:** هسته از طریق `gomobile` (`core.aar`، پکیج `mobile`) درون فرآیند سرویس VPN اجرا می‌شود (`mobile.Start(dataDir, on)`، `mobile.Stop()`، `mobile.DashboardAddress()`، `mobile.LocalToken()`، `mobile.SetTimeZone(name, offsetSeconds)`، `mobile.TunConfig()`).
-- **امنیت توکن و رمز عبور:** رمز عبور کاربر هرگز به‌صورت متن ساده ذخیره یا لاگ نمی‌شود. لاگین اصلی از طریق WebView فایرفاکس (`OAuth`) انجام می‌شود و توکن‌ها فقط با دسترسی owner-only نگهداری می‌شوند.
+- **مسیر باینری در دسکتاپ:**
+  - **Windows:** اسکریپت بیلد (`scripts/build-windows.ps1`) باینری هسته را در `core/amirvpn-core.exe` (نسبت به پوشه `amirvpn.exe`) قرار می‌دهد؛ کلاینت باید هر دو مسیر `core/amirvpn-core.exe` و `amirvpn-core.exe` (کنار فایل اجرایی) را بررسی کند.
+  - **Linux:** هر دو مسیر `core/amirvpn-core` و `amirvpn-core` بررسی شوند.
+- **فلگ‌های خط فرمان (`core/cmd/amirvpn-core/main.go`):**
+  - اجرای دسکتاپ: `amirvpn-core -app -data-dir <dataDir>` (فلگ دقیق `-data-dir` است، نه `-data`).
+  - چرخه حیات: هسته در حالت `-app` بدون آیکون tray اجرا می‌شود و با `POST /api/app/exit` یا بسته‌شدن `stdin` pipe کلاینت به‌صورت تمیز خارج می‌شود.
+- **آدرس و پورت داشبورد (`core/internal/config/config.go`):**
+  - پیش‌فرض: `127.0.0.1:10820` (`DefaultDashboardListen`).
+  - در صورت تغییر پورت توسط کاربر، مقدار واقعی از کلید `dashboard.listen` در فایل `<dataDir>/config.json` خوانده می‌شود (در صورت نبود، fallback به `127.0.0.1:10820`).
+  - **Android (`gomobile`):** هسته با `UsePrivateDashboard()` روی `127.0.0.1:0` اجرا می‌شود و آدرس واقعی از `mobile.DashboardAddress()` و توکن از `mobile.LocalToken()` خوانده می‌شود.
+- **احراز هویت و همگام‌سازی شروع (Startup Wait):**
+  - هسته پس از بایند موفق سرور HTTP، توکن تصادفی ۶۴ کاراکتری hex را به‌صورت اتمی در `<dataDir>/local-api.token` می‌نویسد (`daemon.go`).
+  - کلاینت دسکتاپ پس از استارت فرآیند هسته باید تا ساخته‌شدن/به‌روزشدن `<dataDir>/local-api.token` صبر کند (polling با timeout مناسب) و تمام درخواست‌ها را با هدر اجباری `X-Local-Token: <token>` بفرستد.
+- **امنیت:** رمز عبور کاربر هرگز به‌صورت متن ساده ذخیره یا لاگ نمی‌شود؛ لاگین اصلی از طریق WebView فایرفاکس (`OAuth`) انجام می‌شود.
 
-## ۲. نقاط پایانی HTTP/JSON
+## ۲. نقاط پایانی HTTP/JSON (`core/internal/service/dashboard.go`)
 
-تمام بدنه درخواست‌ها و پاسخ‌ها با `Content-Type: application/json; charset=utf-8` است.
+تمام مسیرها زیر پیشوند `/api/...` هستند (نه `/api/v1/...`) و بدنه JSON با `Content-Type: application/json; charset=utf-8` دارند.
 
 ### وضعیت و کنترل اتصال
-| متد و مسیر | توضیح | بدنه / خروجی کلیدی |
+| متد و مسیر | بدنه درخواست | ساختار پاسخ واقعی Go |
 | :--- | :--- | :--- |
-| `GET /api/status` | وضعیت کامل هسته، پروکسی، سرور فعال، سهمیه، ترافیک، TUN و IP خروجی | `{ state, proxy, selection, active_account, accounts, exit, traffic, tun, version }` |
-| `POST /api/power` | روشن یا خاموش کردن اتصال VPN | `{ "on": true \| false }` |
-| `POST /api/proxy/restart` | ری‌استارت نشست اتصال فعلی | `{}` |
-| `POST /api/test` | تست اتصال و بررسی IP خروجی | `{ ok, exit, latency_ms, error }` |
-| `POST /api/app/exit` | خروج تمیز هسته و بازگردانی TUN/System Proxy | `{}` |
+| `GET /api/status` | — | `StatusView`: `{ state: { phase, code, message, updated_at }, proxy?: { listen, upstream, country_code, country_name, city_name, selection_source, transport, started_at, sleeping_since, wake_error, wake_error_code }, selection, selection_name, active_account?, exit?: { ipv4, ipv6, country_code, country_name, city, network, probe_host, latency_ms }, traffic?, accounts: { total, enabled, ... }, switch_threshold_percent, tun_supported, tun?, system_proxy, dns, data_dir, version, can_exit }` |
+| `POST /api/power` | `{ "on": true \| false, "auto": false }` | `{ "on": true \| false }` |
+| `POST /api/proxy/restart` | `{}` | `{ "restarted": true }` |
+| `POST /api/test` | `{}` | `proxy.ConnectionTestResult` |
+| `POST /api/app/exit` | `{}` | خروج تمیز هسته و بازگردانی TUN/System Proxy |
 
 ### سرورها، کشورها و پینگ
-| متد و مسیر | توضیح | بدنه / خروجی کلیدی |
+| متد و مسیر | بدنه درخواست | ساختار پاسخ واقعی Go |
 | :--- | :--- | :--- |
-| `GET /api/locations` | لیست کشورها و شهرهای در دسترس سرورهای Fastly | `{ locations: [{ country_code, country_name, cities, latency_ms }] }` |
-| `POST /api/locations/ping` | اجرای تست پینگ واقعی روی سرورها | `{ results: [{ country_code, latency_ms, ok }] }` |
-| `POST /api/location` | انتخاب کشور مشخص یا حالت خودکار بهترین سرور (`fastest` / `recommended`) | `{ "country": "DE" \| "fastest" \| "" }` |
+| `GET /api/locations` | — | `{ locations: [{ code, name, city, server, recommended, ping_ms, ping_error }], ... }` |
+| `POST /api/locations/ping` | `{ "codes": [], "fresh": true, "stream": false }` | لیست نتایج پینگ کشورها (در حالت `stream: false` پاسخ JSON یکجا، در `stream: true` به صورت `application/x-ndjson`) |
+| `POST /api/location` | `{ "country": "DE" \| "fastest" \| "" }` | `{ "saved": true }` |
 
 ### مدیریت اکانت‌های فایرفاکس (چنداکانت + Failover خودکار)
-| متد و مسیر | توضیح | بدنه / خروجی کلیدی |
+| متد و مسیر | بدنه درخواست | ساختار پاسخ واقعی Go |
 | :--- | :--- | :--- |
-| `GET /api/accounts` | لیست اکانت‌ها، وضعیت سهمیه (`usage`, `used_percent`) و اکانت فعال | `{ accounts: [...] }` |
-| `POST /api/signin/browser` | تکمیل لاگین از طریق WebView (دریافت کد/نشست OAuth) | `{ ... }` |
-| `POST /api/accounts/{id}/activate` | انتخاب دستی اکانت فعال | `{}` |
-| `POST /api/accounts/{id}/enabled` | فعال/غیرفعال کردن اکانت در چرخه Failover | `{ "enabled": true \| false }` |
-| `POST /api/accounts/order` | تعیین اولویت تعویض خودکار اکانت‌ها | `{ "order": ["id1", "id2"] }` |
-| `DELETE /api/accounts/{id}` | حذف اکانت و پاک‌سازی توکن آن | `{}` |
+| `GET /api/accounts` | — | `{ accounts: [{ id, name, email, position, enabled, active, status, reason, reason_code, usage, used_percent, has_password, device_registered, added_at }], switch_threshold_percent }` |
+| `POST /api/signin/browser` | جریان لاگین مرورگر/WebView | ثبت اکانت با OAuth بدون ذخیره پسورد متن ساده |
+| `POST /api/accounts/{id}/activate` | `{}` | فعال‌سازی دستی اکانت |
+| `POST /api/accounts/{id}/enabled` | `{ "enabled": true \| false }` | فعال/غیرفعال‌سازی اکانت در چرخه Failover |
+| `POST /api/accounts/order` | `{ "ids": ["id1", "id2"] }` | تنظیم ترتیب اولویت Failover (نام کلید دقیق `ids` است) |
+| `DELETE /api/accounts/{id}` | — | حذف اکانت و پاک‌سازی توکن آن |
 
 ### تنظیمات، Split Tunneling، پروتکل و DoH
-| متد و مسیر | توضیح | بدنه / خروجی کلیدی |
+| متد و مسیر | بدنه درخواست | ساختار پاسخ واقعی Go |
 | :--- | :--- | :--- |
-| `GET /api/settings` | دریافت تنظیمات فعلی (`proxy.transport`: `h2`/`h3`/`h1`/`auto`، تنظیمات `dns`/DoH، `routing`، `tun`) | `{ ... }` |
-| `PUT /api/settings` | ذخیره و اعمال تنظیمات جدید | `{ ... }` |
-| `GET /api/routing` | قوانین فعلی Split Tunneling (لیست دامنه‌ها/IPهای استثنا مانند سایت‌های ایرانی و دلخواه) | `{ ... }` |
-| `POST /api/routing/test` | تست این‌که یک دامنه/IP مستقیم می‌رود یا از VPN | `{ "target": "example.ir" }` |
-| `POST /api/dns/test` | تست DNS و بررسی نبود نشت DNS (DoH / TUN) | `{ ok, resolver, latency_ms }` |
-| `GET /api/tun/programs` | لیست برنامه‌های استثناشده روی TUN دسکتاپ | `{ programs: [...] }` |
-| `GET /api/logs` | دریافت لاگ‌های اخیر (بدون هیچ توکن یا رمز عبور) | `{ lines: [...] }` |
+| `GET /api/settings` | — | `{ config: config.Config, dashboard_login_required, data_dir, program_dir }` |
+| `PUT /api/settings` | `{ "config": config.Config, "dashboard_password": null }` | `{ saved, proxy_restarted, dashboard_moved }` (بدنه باید درون کلید `config` باشد) |
+| `GET /api/routing` | — | وضعیت قوانین Split Tunneling و فایل‌های `geosite`/`geoip` |
+| `POST /api/routing/test` | `{ "target": "example.ir" }` | `{ host, port, route: "direct"\|"proxy"\|"block", rule, resolved, port_refused, note }` |
+| `POST /api/dns/test` | `{ "servers": ["https://..."] }` (یا `{}` برای سرورهای فعلی) | `{ servers: [...], results: [...] }` |
+| `GET /api/tun/programs` | — | لیست برنامه‌های استثناشده روی TUN دسکتاپ |
+| `GET /api/logs` | — | لاگ‌های اخیر (بدون افشای توکن یا رمز عبور) |
 
 ## ۳. پل اندروید (`gomobile`)
 
-کتابخانه `core.aar` (ساخته‌شده از `core/mobile`) توابع زیر را در اختیار لایه Kotlin (`VpnService`) قرار می‌دهد:
+کتابخانه `core.aar` (ساخته‌شده از `core/mobile`) توابع زیر را در اختیار لایه Kotlin (`AmirvpnVpnService.kt`) قرار می‌دهد:
 - `SetTimeZone(name string, offsetSeconds int32)`
 - `Start(dataDir string, on bool) error`
 - `Stop() error`
 - `DashboardAddress() string`
 - `LocalToken() string`
-- `TunConfig() string` (تنظیمات YAML برای `hev-socks5-tunnel` شامل آدرس SOCKS5 محلی و DNS امن)
+- `TunConfig() string` (تنظیمات YAML برای `hev-socks5-tunnel`)

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../core/vpn_controller.dart';
 import '../../l10n/app_localizations.dart';
+import '../../platform/tun_service.dart';
 import '../../theme/app_theme.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -199,6 +200,64 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ),
+        if (ctrl.bridge.isDesktop ||
+            ctrl.status.systemProxySupported ||
+            ctrl.status.tunSupported) ...<Widget>[
+          const SizedBox(height: 16),
+          SurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  l10n.connectionModeSection,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 12),
+                SegmentedButton<String>(
+                  segments: <ButtonSegment<String>>[
+                    ButtonSegment<String>(
+                      value: 'tun',
+                      label: Text(l10n.modeTun),
+                    ),
+                    ButtonSegment<String>(
+                      value: 'set',
+                      label: Text(l10n.modeSystemProxy),
+                    ),
+                    ButtonSegment<String>(
+                      value: 'clear',
+                      label: Text(l10n.modeProxyOnly),
+                    ),
+                  ],
+                  selected: <String>{
+                    const <String>{'tun', 'set', 'clear'}
+                            .contains(ctrl.status.systemProxy)
+                        ? ctrl.status.systemProxy
+                        : 'clear',
+                  },
+                  onSelectionChanged: ctrl.busy
+                      ? null
+                      : (Set<String> selection) async {
+                          final res =
+                              await ctrl.setConnectionMode(selection.first);
+                          if (!context.mounted) return;
+                          if (res is TunServiceCancelled) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(l10n.tunInstallCancelled)),
+                            );
+                          } else if (res is TunServiceFailed) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(res.error)),
+                            );
+                          }
+                        },
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
 
         // Encrypted DNS (DoH)

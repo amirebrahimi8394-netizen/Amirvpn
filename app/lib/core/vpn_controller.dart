@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../platform/core_bridge.dart';
+import '../platform/tun_service.dart';
 import 'api_client.dart';
 import 'models.dart';
 
@@ -12,9 +13,11 @@ class VpnController extends ChangeNotifier {
     required AmirvpnApiClient apiClient,
     CoreBridge? coreBridge,
     bool enablePolling = true,
+    Future<TunServiceResult> Function()? tunInstaller,
   })  : _api = apiClient,
         _bridge = coreBridge ?? CoreBridge(),
-        _enablePolling = enablePolling;
+        _enablePolling = enablePolling,
+        _tunInstaller = tunInstaller;
 
   static const String _prefThemeKey = 'amirvpn_theme_mode';
   static const String _prefLocaleKey = 'amirvpn_locale';
@@ -22,6 +25,7 @@ class VpnController extends ChangeNotifier {
   final AmirvpnApiClient _api;
   final CoreBridge _bridge;
   final bool _enablePolling;
+  final Future<TunServiceResult> Function()? _tunInstaller;
 
   Timer? _pollTimer;
   bool _disposed = false;
@@ -191,6 +195,47 @@ class VpnController extends ChangeNotifier {
       _busy = false;
       _safeNotify();
     }
+  }
+
+  /// Switches desktop connection mode (`tun`, `set`, or `clear`).
+  /// When selecting `tun` and `amirvpn-tun` is not installed yet, runs
+  /// `amirvpn-tun install` first and then activates `POST /api/system-proxy`
+  /// with `{"mode": "tun"}`.
+  Future<TunServiceResult> setConnectionMode(String mode) async {
+    _busy = true;
+    _lastError = null;
+    _safeNotify();
+    try {
+      if (mode == 'tun' && !_status.tun.installed) {
+        final installResult = await _installTunService();
+        if (installResult is! TunServiceDone) {
+          if (installResult is TunServiceFailed) {
+            _lastError = installResult.error;
+          }
+          return installResult;
+        }
+      }
+      await _api.setSystemProxy(mode);
+      await refreshStatus();
+      return const TunServiceDone();
+    } catch (e) {
+      _lastError = e.toString();
+      return TunServiceFailed(e.toString());
+    } finally {
+      _busy = false;
+      _safeNotify();
+    }
+  }
+
+  Future<TunServiceResult> _installTunService() async {
+    if (_tunInstaller != null) {
+      return _tunInstaller!();
+    }
+    final service = TunService.findBesideApp();
+    if (service == null) {
+      return const TunServiceFailed('amirvpn-tun binary not found');
+    }
+    return service.install();
   }
 
   Future<void> runConnectionTest() async {

@@ -164,4 +164,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get moveDownAction => 'Move Down';
   @override
   String usedPercentLabel(String percent) => '$percent% used';
+  @override
+  String get connectionModeSection => 'Desktop Connection Mode';
+  @override
+  String get modeTun => 'System TUN';
+  @override
+  String get modeSystemProxy => 'System Proxy';
+  @override
+  String get modeProxyOnly => 'Proxy Only';
+  @override
+  String get installEnableTunAction => 'Install & Enable TUN';
+  @override
+  String get tunStatusActive => 'TUN Active';
+  @override
+  String get tunStatusStarting => 'TUN Starting...';
+  @override
+  String get tunStatusOff => 'TUN Off';
+  @override
+  String get tunStatusNotInstalled => 'TUN Not Installed';
+  @override
+  String get tunInstallCancelled => 'TUN installation cancelled';
+  @override
+  String get uploadLabel => 'Upload';
+  @override
+  String get downloadLabel => 'Download';
 }

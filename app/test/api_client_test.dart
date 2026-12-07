@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import 'package:amirvpn/core/api_client.dart';
+import 'package:amirvpn/core/vpn_controller.dart';
 import 'package:amirvpn/features/accounts/firefox_webview_signin_page.dart';
 import 'package:amirvpn/platform/core_bridge.dart';
+import 'package:amirvpn/platform/tun_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -334,6 +336,181 @@ void main() {
           'POST /api/app/exit',
         ]),
       );
+    });
+
+    test(
+        'parses real Go core /api/status (state Map, traffic, tun, accounts map)',
+        () async {
+      final mockClient = MockClient((http.Request request) async {
+        if (request.url.path == '/api/status') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'state': <String, dynamic>{
+                'phase': 'running',
+                'code': '',
+                'message': 'Proxy running',
+                'updated_at': '2026-12-07T09:00:00Z',
+              },
+              'selection': 'MX',
+              'selection_name': 'Mexico',
+              'proxy': <String, dynamic>{
+                'listen': '127.0.0.1:10810',
+                'upstream': 'mx.m1.fastly-masque.net:443',
+                'country_code': 'MX',
+                'country_name': 'Mexico',
+                'city_name': 'Mexico City',
+                'transport': 'h2',
+              },
+              'active_account': <String, dynamic>{
+                'id': 'acc-live-1',
+                'name': 'Amir',
+                'email': 'amir@example.com',
+                'position': 1,
+                'enabled': true,
+                'active': true,
+                'status': 'ready',
+                'used_percent': 12.5,
+                'usage': <String, dynamic>{
+                  'used': 6442450944,
+                  'limit_bytes': 53687091200,
+                },
+              },
+              'exit': <String, dynamic>{
+                'ipv4': '149.143.185.114',
+                'country_code': 'MX',
+                'country_name': 'Mexico',
+                'city': 'Mexico City',
+                'latency_ms': 870,
+              },
+              'accounts': <String, dynamic>{
+                'total': 2,
+                'ready': 1,
+                'disabled': 1,
+              },
+              'traffic': <String, dynamic>{
+                'up': 1048576,
+                'down': 5242880,
+                'direct_up': 4096,
+                'direct_down': 8192,
+                'up_rate': 12000,
+                'down_rate': 96000,
+              },
+              'system_proxy': 'clear',
+              'system_proxy_supported': true,
+              'tun_supported': true,
+              'tun': <String, dynamic>{
+                'state': 'off',
+                'code': '',
+                'message': '',
+                'service_version': '0.1.0',
+                'installed': false,
+                'programs_supported': true,
+              },
+              'dns': 'https://cloudflare-dns.com/dns-query',
+              'version': '0.1.0',
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 200);
+      });
+
+      final api = AmirvpnApiClient(
+        localToken: 'live-tok',
+        httpClient: mockClient,
+      );
+
+      final status = await api.getStatus();
+      expect(status.state, 'running');
+      expect(status.stateMessage, 'Proxy running');
+      expect(status.isConnected, isTrue);
+      expect(status.accountCount, 2);
+      expect(status.exit?.ipv4, '149.143.185.114');
+      expect(status.traffic?.sentBytes, 1048576);
+      expect(status.traffic?.receivedBytes, 5242880);
+      expect(status.traffic?.uploadRate, 12000);
+      expect(status.traffic?.downloadRate, 96000);
+      expect(status.traffic?.directUpBytes, 4096);
+      expect(status.traffic?.directDownBytes, 8192);
+      expect(status.systemProxy, 'clear');
+      expect(status.systemProxySupported, isTrue);
+      expect(status.tunSupported, isTrue);
+      expect(status.tun.state, 'off');
+      expect(status.tun.installed, isFalse);
+      expect(status.tun.programsSupported, isTrue);
+      expect(status.tun.serviceVersion, '0.1.0');
+    });
+
+    test('installs amirvpn-tun then calls POST /api/system-proxy mode=tun',
+        () async {
+      expect(
+        TunService.candidateTunPaths(
+          r'C:\Program Files\Amirvpn',
+          isWindows: true,
+        ),
+        <String>[
+          r'C:\Program Files\Amirvpn\core\amirvpn-tun.exe',
+          r'C:\Program Files\Amirvpn\amirvpn-tun.exe',
+        ],
+      );
+      expect(
+        TunService.candidateTunPaths('/opt/amirvpn', isWindows: false),
+        <String>[
+          '/opt/amirvpn/core/amirvpn-tun',
+          '/opt/amirvpn/amirvpn-tun',
+        ],
+      );
+
+      var installed = false;
+      var mode = 'clear';
+      var installCalled = 0;
+
+      final mockClient = MockClient((http.Request request) async {
+        if (request.url.path == '/api/system-proxy') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          mode = (body['mode'] as String?) ?? 'clear';
+          return http.Response(jsonEncode(<String, String>{'mode': mode}), 200);
+        }
+        if (request.url.path == '/api/status') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'state': <String, dynamic>{'phase': 'running'},
+              'selection': 'DE',
+              'system_proxy': mode,
+              'system_proxy_supported': true,
+              'tun_supported': true,
+              'tun': <String, dynamic>{
+                'state': mode == 'tun' ? 'on' : 'off',
+                'installed': installed,
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 200);
+      });
+
+      final controller = VpnController(
+        apiClient: AmirvpnApiClient(localToken: 't', httpClient: mockClient),
+        enablePolling: false,
+        tunInstaller: () async {
+          installCalled++;
+          installed = true;
+          return const TunServiceDone();
+        },
+      );
+
+      await controller.refreshStatus();
+      expect(controller.status.tun.installed, isFalse);
+
+      final result = await controller.setConnectionMode('tun');
+      expect(result, isA<TunServiceDone>());
+      expect(installCalled, 1);
+      expect(controller.status.systemProxy, 'tun');
+      expect(controller.status.tun.installed, isTrue);
+      expect(controller.status.tun.isOn, isTrue);
+
+      controller.dispose();
     });
   });
 }

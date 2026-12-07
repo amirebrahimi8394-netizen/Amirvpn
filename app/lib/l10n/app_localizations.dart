@@ -111,6 +111,18 @@ abstract class AppLocalizations {
   String get moveUpAction;
   String get moveDownAction;
   String usedPercentLabel(String percent);
+  String get connectionModeSection;
+  String get modeTun;
+  String get modeSystemProxy;
+  String get modeProxyOnly;
+  String get installEnableTunAction;
+  String get tunStatusActive;
+  String get tunStatusStarting;
+  String get tunStatusOff;
+  String get tunStatusNotInstalled;
+  String get tunInstallCancelled;
+  String get uploadLabel;
+  String get downloadLabel;
 }
 
 class _AppLocalizationsDelegate

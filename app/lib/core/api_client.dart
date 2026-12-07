@@ -140,6 +140,12 @@ class AmirvpnApiClient {
     await _post('/api/power', <String, dynamic>{'on': on});
   }
 
+  /// Sets the desktop connection mode: `"tun"` (system-wide TUN service),
+  /// `"set"` (OS system proxy), or `"clear"` (local SOCKS5/HTTP proxy only).
+  Future<void> setSystemProxy(String mode) async {
+    await _post('/api/system-proxy', <String, dynamic>{'mode': mode});
+  }
+
   Future<void> restartProxy() async {
     await _post('/api/proxy/restart');
   }

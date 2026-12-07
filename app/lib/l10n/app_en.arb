@@ -97,5 +97,17 @@
         "type": "String"
       }
     }
-  }
+  },
+  "connectionModeSection": "Desktop Connection Mode",
+  "modeTun": "System TUN",
+  "modeSystemProxy": "System Proxy",
+  "modeProxyOnly": "Proxy Only",
+  "installEnableTunAction": "Install & Enable TUN",
+  "tunStatusActive": "TUN Active",
+  "tunStatusStarting": "TUN Starting...",
+  "tunStatusOff": "TUN Off",
+  "tunStatusNotInstalled": "TUN Not Installed",
+  "tunInstallCancelled": "TUN installation cancelled",
+  "uploadLabel": "Upload",
+  "downloadLabel": "Download"
 }

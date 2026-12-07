@@ -76,5 +76,17 @@
   "trafficUpDown": "ترافیک",
   "moveUpAction": "انتقال به بالا",
   "moveDownAction": "انتقال به پایین",
-  "usedPercentLabel": "{percent}٪ مصرف‌شده"
+  "usedPercentLabel": "{percent}٪ مصرف‌شده",
+  "connectionModeSection": "حالت اتصال دسکتاپ",
+  "modeTun": "TUN کل سیستم",
+  "modeSystemProxy": "پروکسی سیستم",
+  "modeProxyOnly": "فقط پروکسی",
+  "installEnableTunAction": "نصب و فعال‌سازی TUN",
+  "tunStatusActive": "TUN فعال",
+  "tunStatusStarting": "در حال راه‌اندازی TUN...",
+  "tunStatusOff": "TUN خاموش",
+  "tunStatusNotInstalled": "سرویس TUN نصب نیست",
+  "tunInstallCancelled": "نصب سرویس TUN لغو شد",
+  "uploadLabel": "ارسال",
+  "downloadLabel": "دریافت"
 }
