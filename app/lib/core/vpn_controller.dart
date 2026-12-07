@@ -229,7 +229,7 @@ class VpnController extends ChangeNotifier {
 
   Future<TunServiceResult> _installTunService() async {
     if (_tunInstaller != null) {
-      return _tunInstaller!();
+      return _tunInstaller();
     }
     final service = TunService.findBesideApp();
     if (service == null) {
