@@ -547,3 +547,47 @@ class RouteTestResult {
     );
   }
 }
+
+/// Sign-in session state returned by `POST /api/signin`, `POST /api/signin/browser`,
+/// `GET /api/signin/{id}`, and `POST /api/signin/{id}`.
+class SignInSessionState {
+  const SignInSessionState({
+    required this.id,
+    required this.email,
+    required this.step,
+    this.message = '',
+    this.error = '',
+    this.errorCode = '',
+    this.accountId = '',
+  });
+
+  final String id;
+  final String email;
+  final String step;
+  final String message;
+  final String error;
+  final String errorCode;
+  final String accountId;
+
+  bool get isDone => step == 'done';
+  bool get isFailed => step == 'failed';
+  bool get isCancelled => step == 'cancelled';
+  bool get isFinished => isDone || isFailed || isCancelled;
+  bool get needsInput =>
+      step == 'need_email_code' ||
+      step == 'need_totp' ||
+      step == 'need_unblock_code' ||
+      step == 'need_captcha';
+
+  factory SignInSessionState.fromJson(Map<String, dynamic> json) {
+    return SignInSessionState(
+      id: (json['id'] as String?) ?? '',
+      email: (json['email'] as String?) ?? '',
+      step: (json['step'] as String?) ?? 'working',
+      message: (json['message'] as String?) ?? '',
+      error: (json['error'] as String?) ?? '',
+      errorCode: (json['error_code'] as String?) ?? '',
+      accountId: (json['account_id'] as String?) ?? '',
+    );
+  }
+}

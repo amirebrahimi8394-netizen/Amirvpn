@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:amirvpn/core/api_client.dart';
+import 'package:amirvpn/features/accounts/firefox_webview_signin_page.dart';
 import 'package:amirvpn/platform/core_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -36,6 +37,66 @@ void main() {
         CoreBridge.desktopCoreArgs(r'C:\Users\Test\AppData\Roaming\Amirvpn'),
         <String>['-app', '-data-dir', r'C:\Users\Test\AppData\Roaming\Amirvpn'],
       );
+    });
+  });
+
+  group('FxaWebChannel', () {
+    test('builds Mozilla fx_desktop_v3 login URL', () {
+      final url = FxaWebChannel.loginUrl(email: 'user@example.com');
+      final uri = Uri.parse(url);
+      expect(uri.host, 'accounts.firefox.com');
+      expect(uri.queryParameters['context'], 'fx_desktop_v3');
+      expect(uri.queryParameters['service'], 'sync');
+      expect(uri.queryParameters['action'], 'email');
+      expect(uri.queryParameters['email'], 'user@example.com');
+    });
+
+    test('replies to status checks and captures 64-hex sessionToken once', () {
+      final replies = <String>[];
+      final sessions = <(String, String)>[];
+      final channel = FxaWebChannel(
+        reply: replies.add,
+        onSession: (String email, String token) =>
+            sessions.add((email, token)),
+      );
+
+      channel.handle(
+        jsonEncode(<String, dynamic>{
+          'kind': 'webchannel',
+          'detail': <String, dynamic>{
+            'id': 'account_updates',
+            'message': <String, dynamic>{
+              'command': 'fxaccounts:fxa_status',
+              'messageId': 'm1',
+            },
+          },
+        }),
+      );
+      expect(replies, hasLength(1));
+      expect(replies.first, contains('window.__amirvpnReply'));
+      expect(replies.first, contains('fxaccounts:fxa_status'));
+
+      const token =
+          '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+      final loginEvent = <String, dynamic>{
+        'kind': 'webchannel',
+        'detail': <String, dynamic>{
+          'id': 'account_updates',
+          'message': <String, dynamic>{
+            'command': 'fxaccounts:login',
+            'data': <String, dynamic>{
+              'email': 'amir@example.com',
+              'sessionToken': token,
+            },
+          },
+        },
+      };
+      channel.handle(loginEvent);
+      // Duplicate login event with same token must be ignored.
+      channel.handle(loginEvent);
+      expect(sessions, hasLength(1));
+      expect(sessions.single.$1, 'amir@example.com');
+      expect(sessions.single.$2, token);
     });
   });
 

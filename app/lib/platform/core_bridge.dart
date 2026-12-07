@@ -121,6 +121,23 @@ class CoreBridge {
     );
   }
 
+  /// Routes Android WebView traffic through the core's local sign-in proxy
+  /// (or clears the override when [address] is null).
+  Future<bool> setAndroidWebViewProxy(String? address) async {
+    if (!isAndroid) return false;
+    try {
+      final result = await _androidChannel.invokeMethod<bool>(
+        'setWebViewProxy',
+        <String, dynamic>{'address': address},
+      );
+      return result == true;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   Future<void> stopDesktopCore() async {
     final proc = _desktopCoreProcess;
     _desktopCoreProcess = null;

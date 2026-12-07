@@ -3,9 +3,13 @@ package com.amirvpn.app
 import android.app.Activity
 import android.content.Intent
 import android.net.VpnService
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
+import androidx.webkit.WebViewFeature
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -51,6 +55,27 @@ class MainActivity : FlutterActivity() {
                         val pkgs = call.argument<List<String>>("packages") ?: emptyList()
                         AmirvpnVpnService.setExcludedApps(pkgs)
                         result.success(null)
+                    }
+                    "setWebViewProxy" -> {
+                        val address = call.argument<String>("address")
+                        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                            result.success(false)
+                        } else {
+                            val executor = Executors.newSingleThreadExecutor()
+                            val controller = ProxyController.getInstance()
+                            if (address.isNullOrBlank()) {
+                                controller.clearProxyOverride(executor) {
+                                    runOnUiThread { result.success(true) }
+                                }
+                            } else {
+                                val config = ProxyConfig.Builder()
+                                    .addProxyRule(address)
+                                    .build()
+                                controller.setProxyOverride(config, executor) {
+                                    runOnUiThread { result.success(true) }
+                                }
+                            }
+                        }
                     }
                     else -> result.notImplemented()
                 }

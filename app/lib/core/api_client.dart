@@ -201,6 +201,70 @@ class AmirvpnApiClient {
     return _post('/api/signin/browser', payload);
   }
 
+  /// Arms the Go core's local sign-in proxy so the WebView can reach
+  /// `accounts.firefox.com` even on filtered networks while the VPN is off.
+  Future<String> openSignInProxy({int port = 0}) async {
+    final data = await _post(
+      '/api/signin/browser/proxy',
+      <String, dynamic>{'port': port},
+    );
+    return (data['address'] as String?) ?? '';
+  }
+
+  /// Disarms the Go core's local sign-in proxy when the sign-in page closes.
+  Future<void> closeSignInProxy() async {
+    await _delete('/api/signin/browser/proxy');
+  }
+
+  /// Starts a browser sign-in session from the FxA WebChannel `email` and
+  /// 64-hex `session_token` captured on `accounts.firefox.com`.
+  Future<SignInSessionState> startBrowserSignIn({
+    required String email,
+    required String sessionToken,
+  }) async {
+    final data = await _post(
+      '/api/signin/browser',
+      <String, dynamic>{
+        'email': email,
+        'session_token': sessionToken,
+      },
+    );
+    return SignInSessionState.fromJson(data);
+  }
+
+  /// Starts an interactive email/password sign-in session on the local core
+  /// (fallback when embedded WebView is unavailable, e.g. Linux).
+  Future<SignInSessionState> startPasswordSignIn({
+    required String email,
+    required String password,
+  }) async {
+    final data = await _post(
+      '/api/signin',
+      <String, dynamic>{
+        'email': email,
+        'password': password,
+      },
+    );
+    return SignInSessionState.fromJson(data);
+  }
+
+  Future<SignInSessionState> getSignInState(String id) async {
+    final data = await _get('/api/signin/${Uri.encodeComponent(id)}');
+    return SignInSessionState.fromJson(data);
+  }
+
+  Future<SignInSessionState> answerSignIn(String id, String value) async {
+    final data = await _post(
+      '/api/signin/${Uri.encodeComponent(id)}',
+      <String, dynamic>{'value': value},
+    );
+    return SignInSessionState.fromJson(data);
+  }
+
+  Future<void> cancelSignIn(String id) async {
+    await _delete('/api/signin/${Uri.encodeComponent(id)}');
+  }
+
   Future<void> activateAccount(String id) async {
     await _post('/api/accounts/${Uri.encodeComponent(id)}/activate');
   }

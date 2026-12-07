@@ -5,6 +5,10 @@ set(BINARY_NAME "amirvpn")
 
 cmake_policy(VERSION 3.14...3.25)
 
+# webview_windows compiles with MSVC experimental coroutines (/await),
+# which newer MSVC refuses (STL1011) unless silenced.
+add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+
 get_property(IS_MULTICONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if(IS_MULTICONFIG)
   set(CMAKE_CONFIGURATION_TYPES "Debug;Profile;Release"

@@ -42,6 +42,8 @@ class VpnController extends ChangeNotifier {
   DnsTestResult? _lastDnsTest;
   RouteTestResult? _lastRouteTest;
 
+  AmirvpnApiClient get api => _api;
+  CoreBridge get bridge => _bridge;
   ThemeMode get themeMode => _themeMode;
   Locale get locale => _locale;
   VpnStatus get status => _status;
