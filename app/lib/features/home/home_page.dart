@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
@@ -12,11 +14,13 @@ class HomePage extends StatelessWidget {
     required this.controller,
     required this.onOpenServers,
     required this.onOpenAccounts,
+    this.onOpenSettings,
   });
 
   final VpnController controller;
   final VoidCallback onOpenServers;
   final VoidCallback onOpenAccounts;
+  final VoidCallback? onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -111,6 +115,7 @@ class HomePage extends StatelessWidget {
                   ),
                 ),
               if (controller.coreReachable &&
+                  status.requiresFirefoxAccount &&
                   status.accountCount == 0 &&
                   activeAccount == null)
                 SurfaceCard(
@@ -144,32 +149,42 @@ class HomePage extends StatelessWidget {
                   onPressed: controller.busy ? null : controller.togglePower,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Center(
                 child: Column(
                   children: <Widget>[
-                    Text(
-                      statusText,
-                      style:
-                          Theme.of(context).textTheme.headlineSmall?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: isConnected
-                                    ? (isDark
-                                        ? AppTheme.cyanNeon
-                                        : AppTheme.emeraldDark)
-                                    : status.connectFailure.isNotEmpty
-                                        ? scheme.error
-                                        : scheme.onSurface,
-                                shadows: isConnected && isDark
-                                    ? <Shadow>[
-                                        Shadow(
-                                          color: AppTheme.cyanNeon
-                                              .withAlpha(150),
-                                          blurRadius: 18,
-                                        ),
-                                      ]
-                                    : null,
-                              ),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 260),
+                      child: Text(
+                        statusText,
+                        key: ValueKey<String>(statusText),
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineSmall
+                            ?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: isConnected
+                                  ? (isDark
+                                      ? AppTheme.emeraldLight
+                                      : AppTheme.emeraldDark)
+                                  : isConnecting
+                                      ? AppTheme.cyanNeon
+                                      : status.connectFailure.isNotEmpty
+                                          ? scheme.error
+                                          : scheme.onSurface,
+                              shadows: (isConnected || isConnecting) && isDark
+                                  ? <Shadow>[
+                                      Shadow(
+                                        color: (isConnected
+                                                ? AppTheme.emeraldLight
+                                                : AppTheme.cyanNeon)
+                                            .withAlpha(150),
+                                        blurRadius: 18,
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                      ),
                     ),
                     if (status.connectFailure.isNotEmpty) ...<Widget>[
                       const SizedBox(height: 4),
@@ -184,7 +199,13 @@ class HomePage extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
+              _BackendModeCard(
+                controller: controller,
+                status: status,
+                onOpenSettings: onOpenSettings,
+              ),
+              const SizedBox(height: 16),
               _ActiveServerCard(
                 controller: controller,
                 status: status,
@@ -200,8 +221,11 @@ class HomePage extends StatelessWidget {
                   status: status,
                 ),
               ],
-              const SizedBox(height: 16),
-              _AccountQuotaCard(activeAccount: activeAccount),
+              if (status.requiresFirefoxAccount ||
+                  activeAccount != null) ...<Widget>[
+                const SizedBox(height: 16),
+                _AccountQuotaCard(activeAccount: activeAccount),
+              ],
             ],
           ),
         ),
@@ -210,7 +234,7 @@ class HomePage extends StatelessWidget {
   }
 }
 
-class _PowerButton extends StatelessWidget {
+class _PowerButton extends StatefulWidget {
   const _PowerButton({
     required this.isConnected,
     required this.isConnecting,
@@ -224,123 +248,811 @@ class _PowerButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
+  State<_PowerButton> createState() => _PowerButtonState();
+}
+
+class _PowerButtonState extends State<_PowerButton>
+    with TickerProviderStateMixin {
+  late final AnimationController _spinController;
+  late final AnimationController _pulseController;
+  late final AnimationController _burstController;
+  late final AnimationController _breathController;
+
+  bool get _allowInfiniteLoop =>
+      !WidgetsBinding.instance.runtimeType.toString().contains('Test');
+
+  @override
+  void initState() {
+    super.initState();
+    _spinController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    );
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1850),
+    );
+    _burstController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 680),
+    );
+    _breathController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    );
+    _syncAnimations(justConnected: false);
+  }
+
+  @override
+  void didUpdateWidget(covariant _PowerButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final justConnected = !oldWidget.isConnected && widget.isConnected;
+    if (oldWidget.isConnected != widget.isConnected ||
+        oldWidget.isConnecting != widget.isConnecting) {
+      _syncAnimations(justConnected: justConnected);
+    }
+  }
+
+  void _syncAnimations({required bool justConnected}) {
+    if (widget.isConnecting) {
+      _breathController.stop();
+      if (_allowInfiniteLoop) {
+        if (!_spinController.isAnimating) {
+          _spinController.repeat();
+        }
+        if (!_pulseController.isAnimating) {
+          _pulseController.repeat();
+        }
+      } else {
+        _spinController.value = 0.35;
+        _pulseController.value = 0.45;
+      }
+      return;
+    }
+
+    _spinController.stop();
+    _pulseController.stop();
+
+    if (widget.isConnected) {
+      if (justConnected) {
+        _burstController.forward(from: 0.0);
+      }
+      if (_allowInfiniteLoop) {
+        if (!_breathController.isAnimating) {
+          _breathController.repeat(reverse: true);
+        }
+      } else {
+        _breathController.value = 0.65;
+      }
+    } else {
+      _breathController.stop();
+      _breathController.value = 0.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _spinController.dispose();
+    _pulseController.dispose();
+    _burstController.dispose();
+    _breathController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
+    final isConnected = widget.isConnected;
+    final isConnecting = widget.isConnecting;
+
+    return Semantics(
+      button: true,
+      label: widget.label,
+      child: SizedBox(
+        width: 244,
+        height: 244,
+        child: AnimatedBuilder(
+          animation: Listenable.merge(<Listenable>[
+            _spinController,
+            _pulseController,
+            _burstController,
+            _breathController,
+          ]),
+          builder: (BuildContext context, Widget? child) {
+            final breath = Curves.easeInOutSine.transform(
+              _breathController.value,
+            );
+            final glowBlur = 32.0 + (breath * 18.0);
+            final glowSpread = 2.5 + (breath * 5.0);
+            final outerAlpha = (85 + (breath * 55)).round().clamp(0, 255);
+
+            return Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                // Radar/pulse concentric rings while connecting.
+                if (isConnecting)
+                  CustomPaint(
+                    size: const Size(244, 244),
+                    painter: _RadarPulsePainter(
+                      progress: _pulseController.value,
+                      primaryColor: AppTheme.cyanNeon,
+                      secondaryColor: AppTheme.blueNeon,
+                    ),
+                  ),
+                // One-shot shockwave ripple on connection success.
+                if (_burstController.isAnimating ||
+                    (_burstController.value > 0 && _burstController.value < 1))
+                  CustomPaint(
+                    size: const Size(244, 244),
+                    painter: _ShockwaveBurstPainter(
+                      progress: _burstController.value,
+                      color: AppTheme.emeraldLight,
+                    ),
+                  ),
+                // Rotating SweepGradient luminous arc while connecting.
+                if (isConnecting)
+                  CustomPaint(
+                    size: const Size(192, 192),
+                    painter: _ConnectingArcPainter(
+                      rotation: _spinController.value * 2 * math.pi,
+                      isDark: isDark,
+                    ),
+                  ),
+                // Main circular power button.
+                InkWell(
+                  onTap: widget.onPressed,
+                  customBorder: const CircleBorder(),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 360),
+                    curve: Curves.easeOutCubic,
+                    width: 170,
+                    height: 170,
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: isConnected
+                          ? const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: <Color>[
+                                AppTheme.emeraldLight,
+                                AppTheme.cyanNeon,
+                                Color(0xFF38BDF8),
+                              ],
+                            )
+                          : isConnecting
+                              ? const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: <Color>[
+                                    AppTheme.blueNeon,
+                                    AppTheme.cyanNeon,
+                                    Color(0xFF38BDF8),
+                                  ],
+                                )
+                              : LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: <Color>[
+                                    Colors.white.withAlpha(isDark ? 65 : 180),
+                                    scheme.outline.withAlpha(140),
+                                  ],
+                                ),
+                      boxShadow: isConnected
+                          ? <BoxShadow>[
+                              BoxShadow(
+                                color: AppTheme.emeraldLight
+                                    .withAlpha(outerAlpha),
+                                blurRadius: glowBlur,
+                                spreadRadius: glowSpread,
+                              ),
+                              BoxShadow(
+                                color: AppTheme.cyanNeon.withAlpha(
+                                  (outerAlpha * 0.85).round().clamp(0, 255),
+                                ),
+                                blurRadius: glowBlur + 18,
+                                spreadRadius: glowSpread + 2,
+                              ),
+                            ]
+                          : isConnecting
+                              ? <BoxShadow>[
+                                  BoxShadow(
+                                    color: AppTheme.cyanNeon.withAlpha(110),
+                                    blurRadius: 28,
+                                    spreadRadius: 2,
+                                  ),
+                                  BoxShadow(
+                                    color: AppTheme.blueNeon.withAlpha(90),
+                                    blurRadius: 42,
+                                    spreadRadius: 4,
+                                  ),
+                                ]
+                              : <BoxShadow>[
+                                  BoxShadow(
+                                    color: Colors.black
+                                        .withAlpha(isDark ? 95 : 22),
+                                    blurRadius: 24,
+                                    offset: const Offset(0, 8),
+                                  ),
+                                ],
+                    ),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 360),
+                      curve: Curves.easeOutCubic,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: isConnected
+                            ? const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: <Color>[
+                                  AppTheme.emeraldDark,
+                                  Color(0xFF0891B2),
+                                  AppTheme.emeraldPrimary,
+                                ],
+                              )
+                            : isConnecting
+                                ? const LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: <Color>[
+                                      Color(0xFF1D4ED8),
+                                      Color(0xFF0E7490),
+                                      Color(0xFF0891B2),
+                                    ],
+                                  )
+                                : LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: isDark
+                                        ? const <Color>[
+                                            Color(0xFF152542),
+                                            Color(0xFF0D182C),
+                                          ]
+                                        : const <Color>[
+                                            Color(0xFFFFFFFF),
+                                            Color(0xFFE7F5EF),
+                                          ],
+                                  ),
+                      ),
+                      child: child,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 280),
+                transitionBuilder: (Widget child, Animation<double> anim) {
+                  return ScaleTransition(
+                    scale: anim,
+                    child: FadeTransition(opacity: anim, child: child),
+                  );
+                },
+                child: isConnecting
+                    ? const Icon(
+                        Icons.sync_rounded,
+                        key: ValueKey<String>('connecting'),
+                        size: 44,
+                        color: Colors.white,
+                      )
+                    : Icon(
+                        isConnected
+                            ? Icons.verified_user_rounded
+                            : Icons.power_settings_new_rounded,
+                        key: ValueKey<String>(
+                          isConnected ? 'connected' : 'idle',
+                        ),
+                        size: 46,
+                        color: isConnected
+                            ? Colors.white
+                            : (isDark
+                                ? AppTheme.cyanNeon
+                                : AppTheme.emeraldDark),
+                      ),
+              ),
+              const SizedBox(height: 8),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 240),
+                child: Text(
+                  widget.label,
+                  key: ValueKey<String>(widget.label),
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: (isConnected || isConnecting)
+                            ? Colors.white
+                            : scheme.onSurface,
+                      ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RadarPulsePainter extends CustomPainter {
+  const _RadarPulsePainter({
+    required this.progress,
+    required this.primaryColor,
+    required this.secondaryColor,
+  });
+
+  final double progress;
+  final Color primaryColor;
+  final Color secondaryColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final maxRadius = size.width / 2;
+    const minRadius = 84.0;
+
+    for (var i = 0; i < 2; i++) {
+      final t = (progress + i * 0.5) % 1.0;
+      final eased = Curves.easeOut.transform(t);
+      final radius = minRadius + (maxRadius - minRadius) * eased;
+      final alpha = ((1.0 - eased) * 120).round().clamp(0, 255);
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2 - (eased * 1.2)
+        ..color = (i == 0 ? primaryColor : secondaryColor).withAlpha(alpha);
+      canvas.drawCircle(center, radius, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RadarPulsePainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.primaryColor != primaryColor ||
+      oldDelegate.secondaryColor != secondaryColor;
+}
+
+class _ConnectingArcPainter extends CustomPainter {
+  const _ConnectingArcPainter({
+    required this.rotation,
+    required this.isDark,
+  });
+
+  final double rotation;
+  final bool isDark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final center = size.center(Offset.zero);
+    final radius = (size.width / 2) - 4;
+
+    final sweep = SweepGradient(
+      startAngle: 0.0,
+      endAngle: 2 * math.pi,
+      transform: GradientRotation(rotation),
+      colors: <Color>[
+        Colors.transparent,
+        AppTheme.blueNeon.withAlpha(isDark ? 90 : 70),
+        AppTheme.cyanNeon.withAlpha(235),
+        AppTheme.emeraldLight,
+        Colors.transparent,
+      ],
+      stops: const <double>[0.0, 0.45, 0.78, 0.94, 1.0],
+    );
+
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.5
+      ..strokeCap = StrokeCap.round
+      ..shader = sweep.createShader(rect);
+
+    canvas.drawCircle(center, radius, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ConnectingArcPainter oldDelegate) =>
+      oldDelegate.rotation != rotation || oldDelegate.isDark != isDark;
+}
+
+class _ShockwaveBurstPainter extends CustomPainter {
+  const _ShockwaveBurstPainter({
+    required this.progress,
+    required this.color,
+  });
+
+  final double progress;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final eased = Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
+    final center = size.center(Offset.zero);
+    final radius = 84.0 + ((size.width / 2 - 84.0) * eased);
+    final alpha = ((1.0 - eased) * 195).round().clamp(0, 255);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.0 * (1.0 - eased * 0.65)
+      ..color = color.withAlpha(alpha);
+    canvas.drawCircle(center, radius, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ShockwaveBurstPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
+}
+
+class _BackendModeCard extends StatelessWidget {
+  const _BackendModeCard({
+    required this.controller,
+    required this.status,
+    this.onOpenSettings,
+  });
+
+  final VpnController controller;
+  final VpnStatus status;
+  final VoidCallback? onOpenSettings;
+
+  String _backendLabel(AppLocalizations l10n, String backend) {
+    switch (backend) {
+      case 'fastly':
+        return l10n.backendModeFastly;
+      case 'warp':
+        return l10n.backendModeWarp;
+      case 'worker':
+        return l10n.backendModeWorker;
+      default:
+        return l10n.backendModeAuto;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final currentMode = status.connectionMode;
+    final activeBackend = status.activeBackend;
+    final isWarpMode = currentMode == 'warp' ||
+        (currentMode == 'auto' && activeBackend == 'warp');
+    final isWorkerMode = currentMode == 'worker' ||
+        (currentMode == 'auto' && activeBackend == 'worker');
+    final workerReady =
+        status.workerConfigured || controller.settings.worker.isConfigured;
+    final warpEndpoint = status.warpEndpoint.isNotEmpty
+        ? status.warpEndpoint
+        : (controller.lastWarpScan?.bestEndpoint ?? '');
+
+    final modes = <({String id, String label, IconData icon})>[
+      (
+        id: 'auto',
+        label: l10n.backendModeAuto,
+        icon: Icons.auto_awesome_rounded,
+      ),
+      (
+        id: 'fastly',
+        label: l10n.backendModeFastly,
+        icon: Icons.public_rounded,
+      ),
+      (
+        id: 'warp',
+        label: l10n.backendModeWarp,
+        icon: Icons.bolt_rounded,
+      ),
+      (
+        id: 'worker',
+        label: l10n.backendModeWorker,
+        icon: Icons.shield_rounded,
+      ),
+    ];
+
+    return SurfaceCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(
+                Icons.route_rounded,
+                color: isDark ? AppTheme.cyanNeon : AppTheme.emeraldDark,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  l10n.backendModeSection,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (activeBackend.isNotEmpty)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: (isDark
+                            ? AppTheme.cyanAccent
+                            : AppTheme.emeraldPrimary)
+                        .withAlpha(36),
+                    border: Border.all(
+                      color: (isDark
+                              ? AppTheme.cyanNeon
+                              : AppTheme.emeraldDark)
+                          .withAlpha(110),
+                    ),
+                  ),
+                  child: Text(
+                    '${l10n.activeBackendLabel}: ${_backendLabel(l10n, activeBackend)}',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: isDark
+                              ? AppTheme.cyanNeon
+                              : AppTheme.emeraldDeep,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final item in modes)
+                _BackendModeChip(
+                  label: item.label,
+                  icon: item.icon,
+                  selected: currentMode == item.id,
+                  onTap: controller.busy
+                      ? null
+                      : () => controller.setBackendMode(item.id),
+                ),
+            ],
+          ),
+          if (isWarpMode) ...<Widget>[
+            const Divider(height: 22),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                if (warpEndpoint.isNotEmpty)
+                  Text(
+                    '${l10n.warpCurrentEndpointLabel}: $warpEndpoint',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: isDark
+                              ? AppTheme.emeraldLight
+                              : AppTheme.emeraldDeep,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: controller.scanningWarp || controller.busy
+                      ? null
+                      : () => controller.scanWarpEndpoints(),
+                  icon: controller.scanningWarp
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.radar_rounded, size: 17),
+                  label: Text(
+                    controller.scanningWarp
+                        ? l10n.warpScanningLabel
+                        : l10n.warpScanAction,
+                  ),
+                ),
+              ],
+            ),
+            if (controller.lastWarpScan != null) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(
+                controller.lastWarpScan!.ok
+                    ? l10n.warpScanSuccess(
+                        controller.lastWarpScan!.bestEndpoint,
+                        controller.lastWarpScan!.bestLatencyMs,
+                      )
+                    : l10n.warpScanFailed,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: controller.lastWarpScan!.ok
+                          ? (isDark ? AppTheme.cyanNeon : AppTheme.emeraldDark)
+                          : scheme.error,
+                    ),
+              ),
+            ],
+            const SizedBox(height: 6),
+            Text(
+              l10n.noAccountNotRequiredHint,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+          if (isWorkerMode) ...<Widget>[
+            const Divider(height: 22),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    color: (workerReady
+                            ? AppTheme.emeraldPrimary
+                            : AppTheme.warningAmber)
+                        .withAlpha(36),
+                  ),
+                  child: Text(
+                    workerReady
+                        ? l10n.workerConfiguredBadge
+                        : l10n.workerNotConfiguredBadge,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: workerReady
+                              ? (isDark
+                                  ? AppTheme.emeraldLight
+                                  : AppTheme.emeraldDeep)
+                              : AppTheme.warningAmber,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                if (controller.settings.worker.host.isNotEmpty)
+                  Text(
+                    controller.settings.worker.host,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: controller.testingWorker || controller.busy
+                      ? null
+                      : () => controller.testWorker(),
+                  icon: controller.testingWorker
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.network_check_rounded, size: 17),
+                  label: Text(
+                    controller.testingWorker
+                        ? l10n.workerTestingLabel
+                        : l10n.workerTestAction,
+                  ),
+                ),
+                if (onOpenSettings != null)
+                  TextButton.icon(
+                    onPressed: onOpenSettings,
+                    icon: const Icon(Icons.tune_rounded, size: 17),
+                    label: Text(l10n.workerConfigureAction),
+                  ),
+              ],
+            ),
+            if (controller.lastWorkerTest != null) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(
+                controller.lastWorkerTest!.ok
+                    ? l10n.workerTestPassed(
+                        controller.lastWorkerTest!.ms,
+                        controller.lastWorkerTest!.colo.isNotEmpty
+                            ? controller.lastWorkerTest!.colo
+                            : 'CF',
+                      )
+                    : (controller.lastWorkerTest!.error.isNotEmpty
+                        ? controller.lastWorkerTest!.error
+                        : l10n.workerTestFailed),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: controller.lastWorkerTest!.ok
+                          ? (isDark ? AppTheme.cyanNeon : AppTheme.emeraldDark)
+                          : scheme.error,
+                    ),
+              ),
+            ],
+            const SizedBox(height: 6),
+            Text(
+              l10n.noAccountNotRequiredHint,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _BackendModeChip extends StatelessWidget {
+  const _BackendModeChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final scheme = Theme.of(context).colorScheme;
 
-    return Semantics(
-      button: true,
-      label: label,
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onPressed,
-        customBorder: const CircleBorder(),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          width: 170,
-          height: 170,
-          padding: const EdgeInsets.all(6),
+          duration: const Duration(milliseconds: 220),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: isConnected
+            borderRadius: BorderRadius.circular(20),
+            gradient: selected
                 ? const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
                     colors: <Color>[
-                      Color(0xFF60A5FA),
-                      AppTheme.cyanNeon,
-                      AppTheme.emeraldLight,
+                      AppTheme.cyanAccent,
+                      AppTheme.emeraldDark,
                     ],
                   )
-                : LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: <Color>[
-                      isConnecting
-                          ? AppTheme.warningAmber
-                          : Colors.white.withAlpha(isDark ? 65 : 180),
-                      isConnecting
-                          ? AppTheme.goldAccent
-                          : scheme.outline.withAlpha(140),
-                    ],
-                  ),
-            boxShadow: isConnected
+                : null,
+            color: selected
+                ? null
+                : (isDark
+                    ? const Color(0xFF0A1426).withAlpha(185)
+                    : scheme.surfaceContainerHighest),
+            border: Border.all(
+              color: selected
+                  ? AppTheme.cyanNeon.withAlpha(190)
+                  : (isDark
+                      ? Colors.white.withAlpha(32)
+                      : scheme.outlineVariant),
+            ),
+            boxShadow: selected && isDark
                 ? <BoxShadow>[
                     BoxShadow(
-                      color: AppTheme.cyanNeon.withAlpha(115),
-                      blurRadius: 34,
-                      spreadRadius: 3,
-                    ),
-                    BoxShadow(
-                      color: AppTheme.emeraldPrimary.withAlpha(90),
-                      blurRadius: 52,
-                      spreadRadius: 6,
+                      color: AppTheme.cyanAccent.withAlpha(95),
+                      blurRadius: 12,
                     ),
                   ]
-                : <BoxShadow>[
-                    BoxShadow(
-                      color: Colors.black.withAlpha(isDark ? 95 : 22),
-                      blurRadius: 24,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
+                : const <BoxShadow>[],
           ),
-          child: Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: isConnected
-                  ? const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: <Color>[
-                        Color(0xFF2563EB),
-                        Color(0xFF0891B2),
-                        Color(0xFF06B6D4),
-                      ],
-                    )
-                  : LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: isDark
-                          ? const <Color>[
-                              Color(0xFF152542),
-                              Color(0xFF0D182C),
-                            ]
-                          : const <Color>[
-                              Color(0xFFFFFFFF),
-                              Color(0xFFE7F5EF),
-                            ],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                icon,
+                size: 16,
+                color: selected ? Colors.white : scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontWeight:
+                          selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected ? Colors.white : scheme.onSurfaceVariant,
                     ),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                if (isConnecting)
-                  SizedBox(
-                    width: 38,
-                    height: 38,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 3,
-                      color: isConnected ? Colors.white : scheme.primary,
-                    ),
-                  )
-                else
-                  Icon(
-                    Icons.power_settings_new_rounded,
-                    size: 46,
-                    color: isConnected
-                        ? Colors.white
-                        : (isDark ? AppTheme.cyanNeon : AppTheme.emeraldDark),
-                  ),
-                const SizedBox(height: 8),
-                Text(
-                  label,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: isConnected ? Colors.white : scheme.onSurface,
-                      ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

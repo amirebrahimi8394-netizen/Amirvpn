@@ -80,13 +80,15 @@ func (d *Daemon) startEngine() (*proxyEngine, error) {
 	if err != nil {
 		return nil, err
 	}
-	if d.mgr.Len() == 0 {
-		_ = ln.Close()
-		return nil, errNoAccounts
-	}
-	if _, err := d.mgr.Candidate(nil); err != nil {
-		_ = ln.Close()
-		return nil, err
+	if needsFirefoxAccount(cfg) {
+		if d.mgr.Len() == 0 {
+			_ = ln.Close()
+			return nil, errNoAccounts
+		}
+		if _, err := d.mgr.Candidate(nil); err != nil {
+			_ = ln.Close()
+			return nil, err
+		}
 	}
 
 	engine := &proxyEngine{

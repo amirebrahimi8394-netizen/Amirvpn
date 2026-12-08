@@ -203,4 +203,77 @@ class AppLocalizationsEn extends AppLocalizations {
   String get checkingUpdateLabel => 'Checking...';
   @override
   String get downloadUpdateAction => 'Update & Download';
+  @override
+  String get backendModeSection => 'Connection Mode';
+  @override
+  String get backendModeAuto => 'Auto';
+  @override
+  String get backendModeFastly => 'Mozilla / Fastly';
+  @override
+  String get backendModeWarp => 'Direct WARP';
+  @override
+  String get backendModeWorker => 'Anti-Censorship Worker';
+  @override
+  String get activeBackendLabel => 'Active Engine';
+  @override
+  String get noAccountNotRequiredHint =>
+      'No Firefox account required in this mode.';
+  @override
+  String get warpSettingsSection => 'Direct WARP (MASQUE + Noise)';
+  @override
+  String get warpEndpointLabel => 'Clean WARP Endpoint (optional IP:port)';
+  @override
+  String get warpCurrentEndpointLabel => 'Selected Endpoint';
+  @override
+  String get warpScanAction => 'Scan Clean IP';
+  @override
+  String get warpScanningLabel => 'Scanning clean IPs...';
+  @override
+  String warpScanSuccess(String endpoint, int ms) =>
+      'Best IP: $endpoint ($ms ms)';
+  @override
+  String get warpScanFailed => 'No healthy WARP endpoint found.';
+  @override
+  String get warpNoiseLabel => 'Enable UDP Noise (Anti-DPI)';
+  @override
+  String get workerSettingsSection =>
+      'Cloudflare Worker / Pages (VLESS+WS+Fragment)';
+  @override
+  String get workerImportUriLabel => 'Paste vless:// link for quick import';
+  @override
+  String get workerImportAction => 'Import';
+  @override
+  String get workerImportSuccess =>
+      'VLESS link imported. Press Save to apply.';
+  @override
+  String get workerAddressLabel => 'Clean Cloudflare IP / Address';
+  @override
+  String get workerPortLabel => 'Port';
+  @override
+  String get workerHostLabel => 'Host / SNI (Worker or Pages domain)';
+  @override
+  String get workerUuidLabel => 'UUID';
+  @override
+  String get workerPathLabel => 'WebSocket Path';
+  @override
+  String get workerFragmentLabel => 'TLS Fragment';
+  @override
+  String get workerFingerprintLabel => 'uTLS Fingerprint';
+  @override
+  String get workerSaveAction => 'Save Worker';
+  @override
+  String get workerTestAction => 'Test Worker';
+  @override
+  String get workerTestingLabel => 'Testing Worker...';
+  @override
+  String get workerConfiguredBadge => 'Configured';
+  @override
+  String get workerNotConfiguredBadge => 'Not Configured';
+  @override
+  String get workerConfigureAction => 'Configure Worker';
+  @override
+  String workerTestPassed(int ms, String colo) =>
+      'Worker OK ($ms ms · $colo)';
+  @override
+  String get workerTestFailed => 'Worker test failed';
 }

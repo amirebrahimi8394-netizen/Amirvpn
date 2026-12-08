@@ -130,5 +130,59 @@
   "upToDateLabel": "You are on the latest version.",
   "checkUpdateAction": "Check for Updates",
   "checkingUpdateLabel": "Checking...",
-  "downloadUpdateAction": "Update & Download"
+  "downloadUpdateAction": "Update & Download",
+  "backendModeSection": "Connection Mode",
+  "backendModeAuto": "Auto",
+  "backendModeFastly": "Mozilla / Fastly",
+  "backendModeWarp": "Direct WARP",
+  "backendModeWorker": "Anti-Censorship Worker",
+  "activeBackendLabel": "Active Engine",
+  "noAccountNotRequiredHint": "No Firefox account required in this mode.",
+  "warpSettingsSection": "Direct WARP (MASQUE + Noise)",
+  "warpEndpointLabel": "Clean WARP Endpoint (optional IP:port)",
+  "warpCurrentEndpointLabel": "Selected Endpoint",
+  "warpScanAction": "Scan Clean IP",
+  "warpScanningLabel": "Scanning clean IPs...",
+  "warpScanSuccess": "Best IP: {endpoint} ({ms} ms)",
+  "@warpScanSuccess": {
+    "placeholders": {
+      "endpoint": {
+        "type": "String"
+      },
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "warpScanFailed": "No healthy WARP endpoint found.",
+  "warpNoiseLabel": "Enable UDP Noise (Anti-DPI)",
+  "workerSettingsSection": "Cloudflare Worker / Pages (VLESS+WS+Fragment)",
+  "workerImportUriLabel": "Paste vless:// link for quick import",
+  "workerImportAction": "Import",
+  "workerImportSuccess": "VLESS link imported. Press Save to apply.",
+  "workerAddressLabel": "Clean Cloudflare IP / Address",
+  "workerPortLabel": "Port",
+  "workerHostLabel": "Host / SNI (Worker or Pages domain)",
+  "workerUuidLabel": "UUID",
+  "workerPathLabel": "WebSocket Path",
+  "workerFragmentLabel": "TLS Fragment",
+  "workerFingerprintLabel": "uTLS Fingerprint",
+  "workerSaveAction": "Save Worker",
+  "workerTestAction": "Test Worker",
+  "workerTestingLabel": "Testing Worker...",
+  "workerConfiguredBadge": "Configured",
+  "workerNotConfiguredBadge": "Not Configured",
+  "workerConfigureAction": "Configure Worker",
+  "workerTestPassed": "Worker OK ({ms} ms · {colo})",
+  "@workerTestPassed": {
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      },
+      "colo": {
+        "type": "String"
+      }
+    }
+  },
+  "workerTestFailed": "Worker test failed"
 }

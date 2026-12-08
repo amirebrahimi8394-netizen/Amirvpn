@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:amirvpn/core/api_client.dart';
+import 'package:amirvpn/core/models.dart';
 import 'package:amirvpn/core/update_checker.dart';
 import 'package:amirvpn/core/vpn_controller.dart';
 import 'package:amirvpn/features/accounts/firefox_webview_signin_page.dart';
@@ -512,6 +513,174 @@ void main() {
       expect(controller.status.tun.isOn, isTrue);
 
       controller.dispose();
+    });
+
+    test('supports v0.3.0 connection modes, WARP scan, and Worker parse/test',
+        () async {
+      final recorded = <String>[];
+      Map<String, dynamic>? savedPayload;
+
+      final mockClient = MockClient((http.Request request) async {
+        recorded.add('${request.method} ${request.url.path}');
+        switch (request.url.path) {
+          case '/api/mode':
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'mode': body['mode'],
+                'saved': true,
+              }),
+              200,
+            );
+          case '/api/warp/scan':
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'ok': true,
+                'best_endpoint': '162.159.192.1:2408',
+                'best_latency_ms': 48,
+                'results': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'endpoint': '162.159.192.1:2408',
+                    'latency_ms': 48,
+                    'ok': true,
+                  },
+                ],
+              }),
+              200,
+            );
+          case '/api/worker/parse':
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'address': '104.16.132.229',
+                'port': 443,
+                'host': 'my-worker.workers.dev',
+                'uuid': '11111111-2222-3333-4444-555555555555',
+                'path': '/?ed=2048',
+                'fragment': 'sni',
+                'fingerprint': 'chrome',
+              }),
+              200,
+            );
+          case '/api/worker/test':
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'ok': true,
+                'ms': 112,
+                'ip': '198.51.100.20',
+                'colo': 'FRA',
+                'colo_city': 'Frankfurt',
+                'country': 'DE',
+              }),
+              200,
+            );
+          case '/api/status':
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'state': <String, dynamic>{'phase': 'running'},
+                'selection': 'fastest',
+                'connection_mode': 'warp',
+                'active_backend': 'warp',
+                'warp_endpoint': '162.159.192.1:2408',
+                'worker_configured': true,
+              }),
+              200,
+            );
+          case '/api/settings':
+            if (request.method == 'GET') {
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'config': <String, dynamic>{
+                    'network': <String, dynamic>{
+                      'connection_mode': 'worker',
+                      'warp_endpoint': '162.159.192.1:2408',
+                      'warp_noise': true,
+                      'worker': <String, dynamic>{
+                        'address': '104.16.132.229',
+                        'port': 443,
+                        'host': 'my-worker.workers.dev',
+                        'uuid': '11111111-2222-3333-4444-555555555555',
+                        'path': '/?ed=2048',
+                        'fragment': 'record',
+                        'fingerprint': 'firefox',
+                      },
+                    },
+                  },
+                }),
+                200,
+              );
+            }
+            savedPayload = jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response('{"saved":true}', 200);
+          default:
+            return http.Response('{}', 200);
+        }
+      });
+
+      final api = AmirvpnApiClient(localToken: 'tok', httpClient: mockClient);
+
+      final mode = await api.setBackendMode('warp');
+      expect(mode, 'warp');
+
+      final status = await api.getStatus();
+      expect(status.connectionMode, 'warp');
+      expect(status.activeBackend, 'warp');
+      expect(status.warpEndpoint, '162.159.192.1:2408');
+      expect(status.workerConfigured, isTrue);
+      expect(status.requiresFirefoxAccount, isFalse);
+
+      final scan = await api.scanWarpEndpoints();
+      expect(scan.ok, isTrue);
+      expect(scan.bestEndpoint, '162.159.192.1:2408');
+      expect(scan.bestLatencyMs, 48);
+
+      final parsed = await api.parseWorkerUri(
+        'vless://11111111-2222-3333-4444-555555555555@104.16.132.229:443?host=my-worker.workers.dev',
+      );
+      expect(parsed.host, 'my-worker.workers.dev');
+      expect(parsed.isConfigured, isTrue);
+      expect(parsed.maskedUuid, '1111••••••5555');
+      expect(
+        parsed.toString(),
+        isNot(contains('11111111-2222-3333-4444-555555555555')),
+      );
+
+      final workerTest = await api.testWorker(config: parsed);
+      expect(workerTest.ok, isTrue);
+      expect(workerTest.ms, 112);
+      expect(workerTest.colo, 'FRA');
+
+      final settings = await api.getSettings();
+      expect(settings.connectionMode, 'worker');
+      expect(settings.warpNoise, isTrue);
+      expect(settings.worker.fragment, 'record');
+      expect(settings.worker.fingerprint, 'firefox');
+
+      await api.saveSettings(
+        settings.copyWith(
+          worker: settings.worker.copyWith(fragment: 'first-byte'),
+        ),
+      );
+      final net = (savedPayload?['config']
+          as Map<String, dynamic>?)?['network'] as Map<String, dynamic>?;
+      expect(
+        (net?['worker'] as Map<String, dynamic>?)?['fragment'],
+        'first-byte',
+      );
+
+      expect(
+        recorded,
+        containsAll(<String>[
+          'POST /api/mode',
+          'GET /api/status',
+          'POST /api/warp/scan',
+          'POST /api/worker/parse',
+          'POST /api/worker/test',
+          'GET /api/settings',
+          'PUT /api/settings',
+        ]),
+      );
+
+      api.dispose();
     });
   });
 

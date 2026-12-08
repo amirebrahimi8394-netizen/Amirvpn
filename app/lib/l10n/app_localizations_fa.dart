@@ -204,4 +204,77 @@ class AppLocalizationsFa extends AppLocalizations {
   String get checkingUpdateLabel => 'در حال بررسی...';
   @override
   String get downloadUpdateAction => 'بروزرسانی و دانلود';
+  @override
+  String get backendModeSection => 'حالت اتصال VPN';
+  @override
+  String get backendModeAuto => 'خودکار';
+  @override
+  String get backendModeFastly => 'موزیلا / Fastly';
+  @override
+  String get backendModeWarp => 'WARP مستقیم';
+  @override
+  String get backendModeWorker => 'Worker ضد‌فیلتر';
+  @override
+  String get activeBackendLabel => 'موتور فعال';
+  @override
+  String get noAccountNotRequiredHint =>
+      'در این حالت نیازی به اکانت فایرفاکس نیست.';
+  @override
+  String get warpSettingsSection => 'تنظیمات WARP مستقیم (MASQUE + Noise)';
+  @override
+  String get warpEndpointLabel => 'آدرس آی‌پی تمیز WARP (اختیاری IP:port)';
+  @override
+  String get warpCurrentEndpointLabel => 'آی‌پی انتخاب‌شده';
+  @override
+  String get warpScanAction => 'اسکن آی‌پی تمیز';
+  @override
+  String get warpScanningLabel => 'در حال اسکن آی‌پی تمیز...';
+  @override
+  String warpScanSuccess(String endpoint, int ms) =>
+      'بهترین IP: $endpoint ($ms میلی‌ثانیه)';
+  @override
+  String get warpScanFailed => 'آی‌پی تمیز سالمی برای WARP پیدا نشد.';
+  @override
+  String get warpNoiseLabel => 'فعال‌سازی UDP Noise (ضد فیلترینگ)';
+  @override
+  String get workerSettingsSection =>
+      'تنظیمات Cloudflare Worker / Pages (VLESS+WS+Fragment)';
+  @override
+  String get workerImportUriLabel => 'پیست لینک vless:// برای ایمپورت سریع';
+  @override
+  String get workerImportAction => 'ایمپورت';
+  @override
+  String get workerImportSuccess =>
+      'لینک VLESS ایمپورت شد. برای اعمال ذخیره کنید.';
+  @override
+  String get workerAddressLabel => 'آی‌پی تمیز کلودفلر (Address)';
+  @override
+  String get workerPortLabel => 'پورت';
+  @override
+  String get workerHostLabel => 'Host / SNI (دامنه Worker یا Pages)';
+  @override
+  String get workerUuidLabel => 'UUID';
+  @override
+  String get workerPathLabel => 'مسیر WebSocket (Path)';
+  @override
+  String get workerFragmentLabel => 'تکه‌تکه‌سازی TLS (Fragment)';
+  @override
+  String get workerFingerprintLabel => 'اثرانگشت TLS (Fingerprint)';
+  @override
+  String get workerSaveAction => 'ذخیره Worker';
+  @override
+  String get workerTestAction => 'تست اتصال Worker';
+  @override
+  String get workerTestingLabel => 'در حال تست Worker...';
+  @override
+  String get workerConfiguredBadge => 'پیکربندی‌شده';
+  @override
+  String get workerNotConfiguredBadge => 'تنظیم‌نشده';
+  @override
+  String get workerConfigureAction => 'تنظیم Worker';
+  @override
+  String workerTestPassed(int ms, String colo) =>
+      'اتصال Worker موفق ($ms میلی‌ثانیه · $colo)';
+  @override
+  String get workerTestFailed => 'تست اتصال Worker ناموفق بود';
 }

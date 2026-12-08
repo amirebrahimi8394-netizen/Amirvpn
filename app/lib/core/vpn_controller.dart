@@ -48,11 +48,16 @@ class VpnController extends ChangeNotifier {
   bool _coreReachable = false;
   bool _busy = false;
   bool _pinging = false;
+  bool _scanningWarp = false;
+  bool _testingWorker = false;
+  bool _parsingWorkerUri = false;
   String? _lastError;
   String? _tunInstallError;
   ConnectionTestResult? _lastConnectionTest;
   DnsTestResult? _lastDnsTest;
   RouteTestResult? _lastRouteTest;
+  WarpScanResult? _lastWarpScan;
+  WorkerTestResult? _lastWorkerTest;
   AppReleaseInfo? _availableUpdate;
   bool _checkingUpdate = false;
   bool _updateDismissed = false;
@@ -69,11 +74,16 @@ class VpnController extends ChangeNotifier {
   bool get coreReachable => _coreReachable;
   bool get busy => _busy;
   bool get pinging => _pinging;
+  bool get scanningWarp => _scanningWarp;
+  bool get testingWorker => _testingWorker;
+  bool get parsingWorkerUri => _parsingWorkerUri;
   String? get lastError => _lastError;
   String? get tunInstallError => _tunInstallError;
   ConnectionTestResult? get lastConnectionTest => _lastConnectionTest;
   DnsTestResult? get lastDnsTest => _lastDnsTest;
   RouteTestResult? get lastRouteTest => _lastRouteTest;
+  WarpScanResult? get lastWarpScan => _lastWarpScan;
+  WorkerTestResult? get lastWorkerTest => _lastWorkerTest;
   AppReleaseInfo? get availableUpdate => _availableUpdate;
   bool get checkingUpdate => _checkingUpdate;
   bool get updateDismissed => _updateDismissed;
@@ -216,6 +226,81 @@ class VpnController extends ChangeNotifier {
       _lastError = e.toString();
     } finally {
       _busy = false;
+      _safeNotify();
+    }
+  }
+
+  /// Switches primary VPN backend mode (`auto`, `fastly`, `warp`, or `worker`).
+  Future<bool> setBackendMode(String mode) async {
+    _busy = true;
+    _lastError = null;
+    _safeNotify();
+    try {
+      final savedMode = await _api.setBackendMode(mode);
+      _settings = _settings.copyWith(connectionMode: savedMode);
+      await refreshStatus();
+      return true;
+    } catch (e) {
+      _lastError = e.toString();
+      return false;
+    } finally {
+      _busy = false;
+      _safeNotify();
+    }
+  }
+
+  /// Runs the built-in Cloudflare WARP clean IP scanner.
+  Future<WarpScanResult?> scanWarpEndpoints({int sample = 10}) async {
+    if (_scanningWarp) return _lastWarpScan;
+    _scanningWarp = true;
+    _lastError = null;
+    _safeNotify();
+    try {
+      final res = await _api.scanWarpEndpoints(sample: sample);
+      _lastWarpScan = res;
+      await refreshStatus();
+      return res;
+    } catch (e) {
+      _lastError = e.toString();
+      return null;
+    } finally {
+      _scanningWarp = false;
+      _safeNotify();
+    }
+  }
+
+  /// Parses a `vless://...` URI through the Go core without logging secrets.
+  Future<WorkerConfigModel?> parseWorkerUri(String uri) async {
+    if (uri.trim().isEmpty) return null;
+    _parsingWorkerUri = true;
+    _lastError = null;
+    _safeNotify();
+    try {
+      return await _api.parseWorkerUri(uri);
+    } catch (e) {
+      _lastError = e.toString();
+      return null;
+    } finally {
+      _parsingWorkerUri = false;
+      _safeNotify();
+    }
+  }
+
+  /// Tests connectivity through the Cloudflare Worker VLESS+WS+Fragment tunnel.
+  Future<WorkerTestResult?> testWorker({WorkerConfigModel? config}) async {
+    if (_testingWorker) return _lastWorkerTest;
+    _testingWorker = true;
+    _lastError = null;
+    _safeNotify();
+    try {
+      final res = await _api.testWorker(config: config);
+      _lastWorkerTest = res;
+      return res;
+    } catch (e) {
+      _lastError = e.toString();
+      return null;
+    } finally {
+      _testingWorker = false;
       _safeNotify();
     }
   }
@@ -487,6 +572,7 @@ class VpnController extends ChangeNotifier {
         await _bridge.setAndroidExcludedApps(updated.bypassApps);
       }
       _settings = updated;
+      await refreshStatus();
       return true;
     } catch (e) {
       _lastError = e.toString();

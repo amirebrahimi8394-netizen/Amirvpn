@@ -85,6 +85,7 @@ class _MainShell extends StatelessWidget {
         controller: controller,
         onOpenServers: () => onSelectIndex(1),
         onOpenAccounts: () => onSelectIndex(2),
+        onOpenSettings: () => onSelectIndex(3),
       ),
       ServersPage(controller: controller),
       AccountsPage(controller: controller),

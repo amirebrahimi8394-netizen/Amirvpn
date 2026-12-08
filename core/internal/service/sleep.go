@@ -207,15 +207,23 @@ func (d *Daemon) wake(e *proxyEngine, why wakeReason) error {
 	server, _ := e.selection()
 	var controller *proxy.Controller
 	var err error
-	if warpOnly(d.config().Network) {
-		controller, err = d.connectWarpOnly(ctx, e)
-	} else {
-		controller, err = d.connectWithWarp(ctx, func() (*proxy.Controller, error) {
-			if first {
-				return d.connectEngine(ctx, e)
-			}
-			return d.reconnectEngine(ctx, e)
-		})
+	cfg := d.config()
+	switch activeBackend(cfg, d.mgr.Len() > 0) {
+	case "worker":
+		controller, err = d.connectWorker(ctx, e)
+	case "warp":
+		controller, err = d.connectWarpDirect(ctx, e)
+	default:
+		if warpOnly(cfg.Network) {
+			controller, err = d.connectWarpOnly(ctx, e)
+		} else {
+			controller, err = d.connectWithWarp(ctx, func() (*proxy.Controller, error) {
+				if first {
+					return d.connectEngine(ctx, e)
+				}
+				return d.reconnectEngine(ctx, e)
+			})
+		}
 	}
 	if ctx.Err() != nil {
 		if controller != nil {

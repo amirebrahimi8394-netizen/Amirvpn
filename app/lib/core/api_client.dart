@@ -140,6 +140,45 @@ class AmirvpnApiClient {
     await _post('/api/power', <String, dynamic>{'on': on});
   }
 
+  /// Sets the primary VPN backend mode (`auto`, `fastly`, `warp`, or `worker`).
+  Future<String> setBackendMode(String mode) async {
+    final normalized = normalizeConnectionMode(mode);
+    final data = await _post(
+      '/api/mode',
+      <String, dynamic>{'mode': normalized},
+    );
+    return normalizeConnectionMode(
+      (data['mode'] as String?) ?? normalized,
+    );
+  }
+
+  /// Scans clean Cloudflare WARP MASQUE endpoints and returns the fastest one.
+  Future<WarpScanResult> scanWarpEndpoints({int sample = 10}) async {
+    final data = await _post(
+      '/api/warp/scan',
+      <String, dynamic>{'sample': sample},
+    );
+    return WarpScanResult.fromJson(data);
+  }
+
+  /// Parses and validates a `vless://` Cloudflare Worker / Pages URI.
+  /// Never logs the URI or UUID.
+  Future<WorkerConfigModel> parseWorkerUri(String uri) async {
+    final data = await _post(
+      '/api/worker/parse',
+      <String, dynamic>{'uri': uri.trim()},
+    );
+    return WorkerConfigModel.fromJson(data);
+  }
+
+  /// Runs a real end-to-end test through the Cloudflare Worker VLESS+WS tunnel.
+  Future<WorkerTestResult> testWorker({WorkerConfigModel? config}) async {
+    final body =
+        config != null ? config.toJson() : const <String, dynamic>{};
+    final data = await _post('/api/worker/test', body);
+    return WorkerTestResult.fromJson(data);
+  }
+
   /// Sets the desktop connection mode: `"tun"` (system-wide TUN service),
   /// `"set"` (OS system proxy), or `"clear"` (local SOCKS5/HTTP proxy only).
   Future<void> setSystemProxy(String mode) async {

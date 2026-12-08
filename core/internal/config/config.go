@@ -351,12 +351,68 @@ type Network struct {
 	WarpOnly bool `json:"warp_only,omitempty"`
 	// WarpAlways reaches Mozilla through WARP from the start, never
 	// directly, even on a network where Mozilla answers. With WarpEnabled.
-	WarpAlways            bool   `json:"warp_always,omitempty"`
-	UpstreamProxyEnabled  bool   `json:"upstream_proxy_enabled"`
-	UpstreamProxyType     string `json:"upstream_proxy_type,omitempty"`
-	UpstreamProxy         string `json:"upstream_proxy"`
-	UpstreamProxyUsername string `json:"upstream_proxy_username"`
-	UpstreamProxyPassword string `json:"upstream_proxy_password"`
+	// ConnectionMode chooses the primary VPN backend:
+	//   "auto"   (or empty): Fastly when Firefox accounts exist (with WARP fallback),
+	//            else Worker if configured, else Direct WARP.
+	//   "fastly": Mozilla/Fastly multi-account VPN.
+	//   "warp":   Direct WARP + Clean IP Scanner + MASQUE/Noise (free, no account needed).
+	//   "worker": Cloudflare Worker/Pages VLESS+WS + uTLS + Fragment (free, no account needed).
+	ConnectionMode string `json:"connection_mode,omitempty"`
+	// WarpEndpoint optionally pins a clean Cloudflare IP:port for Direct WARP.
+	// When empty, the built-in scanner picks the fastest healthy endpoint.
+	WarpEndpoint string `json:"warp_endpoint,omitempty"`
+	// WarpNoise injects random UDP noise packets before QUIC/MASQUE handshakes.
+	WarpNoise      bool `json:"warp_noise,omitempty"`
+	WarpNoiseCount int  `json:"warp_noise_count,omitempty"`
+	WarpNoiseMin   int  `json:"warp_noise_min,omitempty"`
+	WarpNoiseMax   int  `json:"warp_noise_max,omitempty"`
+	// Worker configures the Cloudflare Worker/Pages VLESS+WebSocket+Fragment mode.
+	Worker                WorkerConfig `json:"worker,omitempty"`
+	WarpAlways            bool         `json:"warp_always,omitempty"`
+	UpstreamProxyEnabled  bool         `json:"upstream_proxy_enabled"`
+	UpstreamProxyType     string       `json:"upstream_proxy_type,omitempty"`
+	UpstreamProxy         string       `json:"upstream_proxy"`
+	UpstreamProxyUsername string       `json:"upstream_proxy_username"`
+	UpstreamProxyPassword string       `json:"upstream_proxy_password"`
+}
+
+// Connection mode values for network.connection_mode.
+const (
+	ModeAuto   = "auto"
+	ModeFastly = "fastly"
+	ModeWarp   = "warp"
+	ModeWorker = "worker"
+)
+
+// EffectiveConnectionMode returns the normalized connection mode (defaulting to ModeAuto).
+func (n Network) EffectiveConnectionMode() string {
+	switch strings.ToLower(strings.TrimSpace(n.ConnectionMode)) {
+	case ModeFastly:
+		return ModeFastly
+	case ModeWarp:
+		return ModeWarp
+	case ModeWorker:
+		return ModeWorker
+	default:
+		return ModeAuto
+	}
+}
+
+// WorkerConfig holds settings for the Cloudflare Worker/Pages VLESS+WS+Fragment tunnel.
+type WorkerConfig struct {
+	Address     string `json:"address,omitempty"`
+	Port        int    `json:"port,omitempty"`
+	Host        string `json:"host,omitempty"`
+	UUID        string `json:"uuid,omitempty"`
+	Path        string `json:"path,omitempty"`
+	Fragment    string `json:"fragment,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+}
+
+// Configured reports whether the minimum Worker fields (host/address and UUID) are set.
+func (w WorkerConfig) Configured() bool {
+	return (strings.TrimSpace(w.Host) != "" || strings.TrimSpace(w.Address) != "") &&
+		strings.TrimSpace(w.UUID) != ""
 }
 
 // DNS chooses how this program resolves the host names it connects to
@@ -415,6 +471,11 @@ func Default() Config {
 			GuardianEndpoint:   guardian.DefaultEndpoint,
 			HelloSplit:         hellosplit.Auto,
 			WarpEnabled:        true,
+			ConnectionMode:     ModeAuto,
+			WarpNoise:          true,
+			WarpNoiseCount:     3,
+			WarpNoiseMin:       40,
+			WarpNoiseMax:       120,
 		},
 		DNS: DNS{
 			Servers:          append([]string(nil), DefaultDNSServers...),
@@ -460,6 +521,7 @@ func ResetConnection(cfg Config) Config {
 	n.UpstreamProxy = cfg.Network.UpstreamProxy
 	n.UpstreamProxyUsername = cfg.Network.UpstreamProxyUsername
 	n.UpstreamProxyPassword = cfg.Network.UpstreamProxyPassword
+	n.Worker = cfg.Network.Worker
 	n.APIRelayEnabled = false
 	n.UpstreamProxyEnabled = false
 	cfg.Network = n
@@ -883,6 +945,27 @@ func (c Config) Validate() error {
 	}
 	if err := ValidateUpstreamProxy(c.Network, c.Proxy.Listen); err != nil {
 		return fmt.Errorf("network.upstream_proxy: %w", err)
+	}
+	switch strings.ToLower(strings.TrimSpace(c.Network.ConnectionMode)) {
+	case "", ModeAuto, ModeFastly, ModeWarp, ModeWorker:
+	default:
+		return fmt.Errorf("network.connection_mode: %q is not auto, fastly, warp, or worker", c.Network.ConnectionMode)
+	}
+	if ep := strings.TrimSpace(c.Network.WarpEndpoint); ep != "" {
+		if _, err := netip.ParseAddrPort(ep); err != nil {
+			return fmt.Errorf("network.warp_endpoint: %q is not ip:port", c.Network.WarpEndpoint)
+		}
+	}
+	if c.Network.Worker.Port < 0 || c.Network.Worker.Port > 65535 {
+		return fmt.Errorf("network.worker.port: %d must be 0..65535", c.Network.Worker.Port)
+	}
+	if c.Network.Worker.Fragment != "" && !hellosplit.Valid(c.Network.Worker.Fragment) {
+		return fmt.Errorf("network.worker.fragment: %q is not valid", c.Network.Worker.Fragment)
+	}
+	switch strings.ToLower(strings.TrimSpace(c.Network.Worker.Fingerprint)) {
+	case "", "chrome", "firefox", "random", "go":
+	default:
+		return fmt.Errorf("network.worker.fingerprint: %q is not chrome, firefox, random, or go", c.Network.Worker.Fingerprint)
 	}
 	r := c.Routing
 	if err := routing.ValidateRegion(r.Region); err != nil {

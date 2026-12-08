@@ -131,7 +131,16 @@ type StatusView struct {
 	UpstreamProxy string `json:"upstream_proxy,omitempty"`
 	// Warp is the WARP engine: whether this build has it, and, while
 	// network.warp_enabled is on, whether its tunnel works now.
-	Warp          WarpStatus           `json:"warp"`
+	Warp WarpStatus `json:"warp"`
+	// ConnectionMode is the user-selected mode ("auto", "fastly", "warp", "worker").
+	ConnectionMode string `json:"connection_mode,omitempty"`
+	// ActiveBackend is the effective backend ("fastly", "warp", "worker").
+	ActiveBackend string `json:"active_backend,omitempty"`
+	// WarpEndpoint is the pinned or last scanned clean Cloudflare WARP endpoint.
+	WarpEndpoint string `json:"warp_endpoint,omitempty"`
+	// WorkerConfigured reports whether Cloudflare Worker/Pages VLESS settings are ready
+	// without exposing the UUID.
+	WorkerConfigured bool `json:"worker_configured,omitempty"`
 	SelectionName string               `json:"selection_name,omitempty"`
 	Pass          *proxy.RuntimeStatus `json:"pass,omitempty"`
 	ActiveAccount *AccountView         `json:"active_account,omitempty"`
@@ -220,6 +229,14 @@ func (d *Daemon) StatusView() (StatusView, error) {
 	view.NoNetwork = netstate.ReportedDown()
 	view.UpstreamProxy = cfg.Network.UpstreamProxyInUse()
 	view.Warp = warpStatus(cfg.Network)
+	view.ConnectionMode = cfg.Network.EffectiveConnectionMode()
+	view.ActiveBackend = activeBackend(cfg, d.mgr.Len() > 0)
+	if ep := strings.TrimSpace(cfg.Network.WarpEndpoint); ep != "" {
+		view.WarpEndpoint = ep
+	} else {
+		view.WarpEndpoint = getLastWarpEndpoint()
+	}
+	view.WorkerConfigured = cfg.Network.Worker.Configured()
 	if code := strings.ToUpper(cfg.Proxy.Country); len(code) == 2 {
 		view.SelectionName = d.countryNameLocked(code)
 	}

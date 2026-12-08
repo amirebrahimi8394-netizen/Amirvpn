@@ -130,6 +130,40 @@ abstract class AppLocalizations {
   String get checkUpdateAction;
   String get checkingUpdateLabel;
   String get downloadUpdateAction;
+  String get backendModeSection;
+  String get backendModeAuto;
+  String get backendModeFastly;
+  String get backendModeWarp;
+  String get backendModeWorker;
+  String get activeBackendLabel;
+  String get noAccountNotRequiredHint;
+  String get warpSettingsSection;
+  String get warpEndpointLabel;
+  String get warpCurrentEndpointLabel;
+  String get warpScanAction;
+  String get warpScanningLabel;
+  String warpScanSuccess(String endpoint, int ms);
+  String get warpScanFailed;
+  String get warpNoiseLabel;
+  String get workerSettingsSection;
+  String get workerImportUriLabel;
+  String get workerImportAction;
+  String get workerImportSuccess;
+  String get workerAddressLabel;
+  String get workerPortLabel;
+  String get workerHostLabel;
+  String get workerUuidLabel;
+  String get workerPathLabel;
+  String get workerFragmentLabel;
+  String get workerFingerprintLabel;
+  String get workerSaveAction;
+  String get workerTestAction;
+  String get workerTestingLabel;
+  String get workerConfiguredBadge;
+  String get workerNotConfiguredBadge;
+  String get workerConfigureAction;
+  String workerTestPassed(int ms, String colo);
+  String get workerTestFailed;
 }
 
 class _AppLocalizationsDelegate

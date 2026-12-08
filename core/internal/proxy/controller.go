@@ -51,7 +51,10 @@ type ControllerConfig struct {
 	Transports []string
 	// WarpOnly opens every tunnel through WARP alone, not Mozilla
 	// (warp_session.go); Pass is then only a placeholder.
-	WarpOnly   bool
+	WarpOnly bool
+	// CustomSession, when set, supplies a standalone upstream session
+	// (Direct WARP MASQUE or Cloudflare Worker VLESS+WS) without Mozilla passes.
+	CustomSession TunnelOpenerCloser
 	Sessions   int
 	StatusFile string
 	Accounts   *AccountPool // optional; multi-account mode with threshold failover
@@ -155,6 +158,9 @@ func NewController(cfg ControllerConfig) (*Controller, error) {
 	noteRecommended(cfg.ProxyURL, cfg.Server.IsRecommended())
 	transports := newTransportState(cfg.Transports)
 	baseFactory := func(target *url.URL, token string) (proxySession, error) {
+		if cfg.CustomSession != nil {
+			return cfg.CustomSession, nil
+		}
 		if cfg.WarpOnly {
 			return warpSession{}, nil
 		}
@@ -214,7 +220,7 @@ func NewController(cfg ControllerConfig) (*Controller, error) {
 		location:       cfg.Location,
 		failover:       cfg.Failover,
 		transports:     transports,
-		warpOnly:       cfg.WarpOnly,
+		warpOnly:       cfg.WarpOnly || cfg.CustomSession != nil,
 		fallback:       cfg.Fallback,
 		quotaCheckNow:  make(chan struct{}, 1),
 		done:           make(chan struct{}),
