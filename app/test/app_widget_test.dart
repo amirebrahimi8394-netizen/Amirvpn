@@ -276,10 +276,12 @@ void main() {
     expect(calls, contains('POST /api/warp/scan'));
     expect(find.textContaining('162.159.192.1:2408'), findsWidgets);
 
-    // Connect without any Firefox account.
-    final connectBtn = find.text('اتصال');
-    await tester.ensureVisible(connectBtn);
+    // Scroll back to the top where the power button sits, then connect
+    // without any Firefox account.
+    await tester.drag(find.byType(ListView).first, const Offset(0, 500));
     await tester.pumpAndSettle();
+    final connectBtn = find.text('اتصال');
+    expect(connectBtn, findsOneWidget);
     await tester.tap(connectBtn);
     await tester.pumpAndSettle();
     expect(calls, contains('POST /api/power'));
