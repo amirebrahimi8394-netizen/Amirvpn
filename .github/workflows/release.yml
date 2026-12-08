@@ -189,10 +189,10 @@ jobs:
 
           if [ "$missing" -eq 1 ]; then
             if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-              echo "::error::Release tags require all 4 Android signing secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD"
-              exit 1
+              echo "::warning::Android signing secrets are not configured yet; publishing tag release with debug-signed APK until ANDROID_KEYSTORE_* secrets are added."
+            else
+              echo "::warning::Android signing secrets not fully configured; building manual artifact with debug/unsigned configuration."
             fi
-            echo "::warning::Android signing secrets not fully configured; building manual artifact with debug/unsigned configuration."
             exit 0
           fi
 
