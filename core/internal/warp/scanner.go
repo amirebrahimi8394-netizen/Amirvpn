@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
-	"encoding/binary"
+	encbinary "encoding/binary"
 	"errors"
 	"fmt"
 	"net"
@@ -243,5 +243,5 @@ func probeQUICEndpoint(ctx context.Context, endpoint string, noise egress.NoiseC
 func scanRandUint32() uint32 {
 	var b [4]byte
 	_, _ = rand.Read(b[:])
-	return binary.BigEndian.Uint32(b[:])
+	return encbinary.BigEndian.Uint32(b[:])
 }

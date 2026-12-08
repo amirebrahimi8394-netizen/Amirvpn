@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:amirvpn/core/api_client.dart';
-import 'package:amirvpn/core/models.dart';
 import 'package:amirvpn/core/update_checker.dart';
 import 'package:amirvpn/core/vpn_controller.dart';
 import 'package:amirvpn/features/accounts/firefox_webview_signin_page.dart';
