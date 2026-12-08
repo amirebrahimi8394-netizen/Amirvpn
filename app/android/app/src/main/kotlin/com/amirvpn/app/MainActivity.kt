@@ -2,6 +2,7 @@ package com.amirvpn.app
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.net.VpnService
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
@@ -75,6 +76,19 @@ class MainActivity : FlutterActivity() {
                                     runOnUiThread { result.success(true) }
                                 }
                             }
+                        }
+                    }
+                    "openUrl" -> {
+                        val rawUrl = call.argument<String>("url") ?: ""
+                        if (rawUrl.startsWith("https://")) {
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl)))
+                                result.success(true)
+                            } catch (_: Throwable) {
+                                result.success(false)
+                            }
+                        } else {
+                            result.success(false)
                         }
                     }
                     else -> result.notImplemented()

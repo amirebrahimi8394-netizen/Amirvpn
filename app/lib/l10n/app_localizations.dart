@@ -123,6 +123,13 @@ abstract class AppLocalizations {
   String get tunInstallCancelled;
   String get uploadLabel;
   String get downloadLabel;
+  String get updateSection;
+  String currentVersionLabel(String version);
+  String updateAvailableTitle(String version);
+  String get upToDateLabel;
+  String get checkUpdateAction;
+  String get checkingUpdateLabel;
+  String get downloadUpdateAction;
 }
 
 class _AppLocalizationsDelegate

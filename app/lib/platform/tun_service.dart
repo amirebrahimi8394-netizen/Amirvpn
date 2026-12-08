@@ -28,14 +28,14 @@ class TunServiceFailed extends TunServiceResult {
 /// polkit on Linux) and registers/starts the service. Exit codes:
 /// - `0`: success
 /// - `3`: cancelled by user
-/// - other: failure (stderr message)
+/// - other: failure (stderr/stdout message)
 class TunService {
   const TunService(this.executable);
 
   final String executable;
 
-  /// Candidate binary paths for `amirvpn-tun` relative to the app executable
-  /// directory: `core/amirvpn-tun(.exe)` first, then `amirvpn-tun(.exe)`.
+  /// Candidate binary paths for `amirvpn-tun` relative to an app directory:
+  /// `core/amirvpn-tun(.exe)` first, then `amirvpn-tun(.exe)`.
   static List<String> candidateTunPaths(
     String executableDir, {
     required bool isWindows,
@@ -48,16 +48,22 @@ class TunService {
     ];
   }
 
-  /// Resolves the `amirvpn-tun` binary beside the running desktop app.
+  /// Resolves the `amirvpn-tun` binary beside the running desktop app or
+  /// current working directory.
   static TunService? findBesideApp() {
-    final exeDir = File(Platform.resolvedExecutable).parent.path;
-    final candidates = candidateTunPaths(
-      exeDir,
-      isWindows: Platform.isWindows,
-    );
-    for (final path in candidates) {
-      if (File(path).existsSync()) {
-        return TunService(path);
+    final dirs = <String>{
+      File(Platform.resolvedExecutable).parent.path,
+      Directory.current.path,
+    };
+    for (final dir in dirs) {
+      final candidates = candidateTunPaths(
+        dir,
+        isWindows: Platform.isWindows,
+      );
+      for (final path in candidates) {
+        if (File(path).existsSync()) {
+          return TunService(path);
+        }
       }
     }
     return null;
@@ -69,7 +75,8 @@ class TunService {
       _run('uninstall', prompt);
 
   Future<TunServiceResult> _run(String command, String? prompt) async {
-    if (!File(executable).existsSync()) {
+    final binary = File(executable);
+    if (!binary.existsSync()) {
       return TunServiceFailed('$executable is missing');
     }
     try {
@@ -82,6 +89,7 @@ class TunService {
             prompt,
           ],
         ],
+        workingDirectory: binary.parent.path,
         stderrEncoding: utf8,
         stdoutEncoding: utf8,
       );
@@ -90,7 +98,7 @@ class TunService {
         3 => const TunServiceCancelled(),
         _ => TunServiceFailed(
             _firstLine(
-              result.stderr as String? ?? '',
+              '${result.stderr ?? ''}\n${result.stdout ?? ''}',
               'exit code ${result.exitCode}',
             ),
           ),
@@ -101,8 +109,11 @@ class TunService {
   }
 
   static String _firstLine(String text, String fallback) {
-    final line = text.trim().split('\n').first.trim();
-    final cleaned = line.replaceFirst(RegExp(r'^amirvpn-tun:\s*'), '');
-    return cleaned.isEmpty ? fallback : cleaned;
+    for (final raw in text.split('\n')) {
+      final cleaned =
+          raw.trim().replaceFirst(RegExp(r'^amirvpn-tun:\s*'), '').trim();
+      if (cleaned.isNotEmpty) return cleaned;
+    }
+    return fallback;
   }
 }

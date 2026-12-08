@@ -138,6 +138,56 @@ class CoreBridge {
     }
   }
 
+  /// Safely opens an `https://` URL (e.g. GitHub Release download) in the OS
+  /// browser on Windows, Linux, macOS, or Android.
+  Future<bool> openExternalUrl(String rawUrl) async {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      return false;
+    }
+    final safeUrl = uri.toString();
+    if (isAndroid) {
+      try {
+        final ok = await _androidChannel.invokeMethod<bool>(
+          'openUrl',
+          <String, dynamic>{'url': safeUrl},
+        );
+        return ok == true;
+      } catch (_) {
+        return false;
+      }
+    }
+    try {
+      if (Platform.isWindows) {
+        await Process.start(
+          'rundll32',
+          <String>['url.dll,FileProtocolHandler', safeUrl],
+          mode: ProcessStartMode.detached,
+        );
+        return true;
+      }
+      if (Platform.isLinux) {
+        await Process.start(
+          'xdg-open',
+          <String>[safeUrl],
+          mode: ProcessStartMode.detached,
+        );
+        return true;
+      }
+      if (Platform.isMacOS) {
+        await Process.start(
+          'open',
+          <String>[safeUrl],
+          mode: ProcessStartMode.detached,
+        );
+        return true;
+      }
+    } catch (_) {
+      return false;
+    }
+    return false;
+  }
+
   Future<void> stopDesktopCore() async {
     final proc = _desktopCoreProcess;
     _desktopCoreProcess = null;

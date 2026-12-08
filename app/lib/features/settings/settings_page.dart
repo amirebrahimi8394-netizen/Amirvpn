@@ -384,6 +384,110 @@ class _SettingsPageState extends State<SettingsPage> {
           icon: const Icon(Icons.save_rounded),
           label: Text(l10n.saveSettingsAction),
         ),
+        const SizedBox(height: 16),
+        // App Updates (GitHub Releases)
+        SurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.system_update_alt_rounded,
+                    color: scheme.primary,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      l10n.updateSection,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  Text(
+                    l10n.currentVersionLabel(ctrl.currentVersion),
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelMedium
+                        ?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (ctrl.availableUpdate != null) ...<Widget>[
+                Text(
+                  l10n.updateAvailableTitle(ctrl.availableUpdate!.version),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppTheme.emeraldLight,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                if (ctrl.availableUpdate!.notes.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 6),
+                  Text(
+                    ctrl.availableUpdate!.notes,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ] else
+                Text(
+                  l10n.upToDateLabel,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              if (ctrl.updateCheckError != null) ...<Widget>[
+                const SizedBox(height: 6),
+                Text(
+                  ctrl.updateCheckError!,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: scheme.error),
+                ),
+              ],
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: <Widget>[
+                  OutlinedButton.icon(
+                    onPressed: ctrl.checkingUpdate
+                        ? null
+                        : () => ctrl.checkForUpdates(silent: false),
+                    icon: ctrl.checkingUpdate
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text(
+                      ctrl.checkingUpdate
+                          ? l10n.checkingUpdateLabel
+                          : l10n.checkUpdateAction,
+                    ),
+                  ),
+                  if (ctrl.availableUpdate != null)
+                    FilledButton.icon(
+                      onPressed: ctrl.openAvailableUpdate,
+                      icon: const Icon(Icons.download_rounded, size: 18),
+                      label: Text(l10n.downloadUpdateAction),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }

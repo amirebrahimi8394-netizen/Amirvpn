@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:amirvpn/core/api_client.dart';
+import 'package:amirvpn/core/update_checker.dart';
 import 'package:amirvpn/core/vpn_controller.dart';
 import 'package:amirvpn/features/accounts/firefox_webview_signin_page.dart';
 import 'package:amirvpn/platform/core_bridge.dart';
@@ -511,6 +512,79 @@ void main() {
       expect(controller.status.tun.isOn, isTrue);
 
       controller.dispose();
+    });
+  });
+
+  group('UpdateChecker', () {
+    test('compares SemVer versions accurately', () {
+      expect(UpdateChecker.normalizeVersion('v0.2.0+5'), '0.2.0');
+      expect(UpdateChecker.isNewerVersion('v0.2.0', '0.1.0'), isTrue);
+      expect(UpdateChecker.isNewerVersion('0.10.0', '0.2.0'), isTrue);
+      expect(UpdateChecker.isNewerVersion('0.1.0', '0.1.0'), isFalse);
+      expect(UpdateChecker.isNewerVersion('0.0.9', '0.1.0'), isFalse);
+    });
+
+    test('parses latest GitHub Release and selects platform asset', () async {
+      final mockClient = MockClient((http.Request request) async {
+        expect(
+          request.url.toString(),
+          'https://api.github.com/repos/amirebrahimi8394-netizen/Amirvpn/releases/latest',
+        );
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'tag_name': 'v0.2.0',
+            'name': 'Amirvpn v0.2.0',
+            'html_url':
+                'https://github.com/amirebrahimi8394-netizen/Amirvpn/releases/tag/v0.2.0',
+            'body': 'New Glassmorphism UI and TUN fixes.',
+            'assets': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'name': 'Amirvpn-0.2.0-Windows-x64.zip',
+                'browser_download_url':
+                    'https://github.com/amirebrahimi8394-netizen/Amirvpn/releases/download/v0.2.0/Amirvpn-0.2.0-Windows-x64.zip',
+              },
+              <String, dynamic>{
+                'name': 'Amirvpn-0.2.0-Android-universal.apk',
+                'browser_download_url':
+                    'https://github.com/amirebrahimi8394-netizen/Amirvpn/releases/download/v0.2.0/Amirvpn-0.2.0-Android-universal.apk',
+              },
+              <String, dynamic>{
+                'name': 'Amirvpn-0.2.0-Linux-amd64.tar.gz',
+                'browser_download_url':
+                    'https://github.com/amirebrahimi8394-netizen/Amirvpn/releases/download/v0.2.0/Amirvpn-0.2.0-Linux-amd64.tar.gz',
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      final checker = UpdateChecker(httpClient: mockClient);
+
+      final winRelease = await checker.checkForUpdate(
+        currentVersion: '0.1.0',
+        platformOverride: 'windows',
+      );
+      expect(winRelease, isNotNull);
+      expect(winRelease!.version, '0.2.0');
+      expect(winRelease.bestUrl, endsWith('Amirvpn-0.2.0-Windows-x64.zip'));
+
+      final androidRelease = await checker.checkForUpdate(
+        currentVersion: '0.1.0',
+        platformOverride: 'android',
+      );
+      expect(
+        androidRelease!.bestUrl,
+        endsWith('Amirvpn-0.2.0-Android-universal.apk'),
+      );
+
+      final upToDate = await checker.checkForUpdate(
+        currentVersion: '0.2.0',
+        platformOverride: 'linux',
+      );
+      expect(upToDate, isNull);
+
+      checker.dispose();
     });
   });
 }

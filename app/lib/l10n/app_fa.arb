@@ -88,5 +88,12 @@
   "tunStatusNotInstalled": "سرویس TUN نصب نیست",
   "tunInstallCancelled": "نصب سرویس TUN لغو شد",
   "uploadLabel": "ارسال",
-  "downloadLabel": "دریافت"
+  "downloadLabel": "دریافت",
+  "updateSection": "بروزرسانی برنامه",
+  "currentVersionLabel": "نسخه فعلی: {version}",
+  "updateAvailableTitle": "نسخه جدید {version} منتشر شد",
+  "upToDateLabel": "برنامه روی آخرین نسخه است.",
+  "checkUpdateAction": "بررسی بروزرسانی",
+  "checkingUpdateLabel": "در حال بررسی...",
+  "downloadUpdateAction": "بروزرسانی و دانلود"
 }

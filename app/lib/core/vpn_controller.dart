@@ -7,16 +7,21 @@ import '../platform/core_bridge.dart';
 import '../platform/tun_service.dart';
 import 'api_client.dart';
 import 'models.dart';
+import 'update_checker.dart';
 
 class VpnController extends ChangeNotifier {
   VpnController({
     required AmirvpnApiClient apiClient,
     CoreBridge? coreBridge,
+    UpdateChecker? updateChecker,
     bool enablePolling = true,
+    bool enableUpdateCheck = true,
     Future<TunServiceResult> Function()? tunInstaller,
   })  : _api = apiClient,
         _bridge = coreBridge ?? CoreBridge(),
+        _updateChecker = updateChecker ?? UpdateChecker(),
         _enablePolling = enablePolling,
+        _enableUpdateCheck = enableUpdateCheck,
         _tunInstaller = tunInstaller;
 
   static const String _prefThemeKey = 'amirvpn_theme_mode';
@@ -24,7 +29,9 @@ class VpnController extends ChangeNotifier {
 
   final AmirvpnApiClient _api;
   final CoreBridge _bridge;
+  final UpdateChecker _updateChecker;
   final bool _enablePolling;
+  final bool _enableUpdateCheck;
   final Future<TunServiceResult> Function()? _tunInstaller;
 
   Timer? _pollTimer;
@@ -42,9 +49,14 @@ class VpnController extends ChangeNotifier {
   bool _busy = false;
   bool _pinging = false;
   String? _lastError;
+  String? _tunInstallError;
   ConnectionTestResult? _lastConnectionTest;
   DnsTestResult? _lastDnsTest;
   RouteTestResult? _lastRouteTest;
+  AppReleaseInfo? _availableUpdate;
+  bool _checkingUpdate = false;
+  bool _updateDismissed = false;
+  String? _updateCheckError;
 
   AmirvpnApiClient get api => _api;
   CoreBridge get bridge => _bridge;
@@ -58,9 +70,17 @@ class VpnController extends ChangeNotifier {
   bool get busy => _busy;
   bool get pinging => _pinging;
   String? get lastError => _lastError;
+  String? get tunInstallError => _tunInstallError;
   ConnectionTestResult? get lastConnectionTest => _lastConnectionTest;
   DnsTestResult? get lastDnsTest => _lastDnsTest;
   RouteTestResult? get lastRouteTest => _lastRouteTest;
+  AppReleaseInfo? get availableUpdate => _availableUpdate;
+  bool get checkingUpdate => _checkingUpdate;
+  bool get updateDismissed => _updateDismissed;
+  String? get updateCheckError => _updateCheckError;
+  String get currentVersion => _status.version.isNotEmpty
+      ? UpdateChecker.normalizeVersion(_status.version)
+      : UpdateChecker.builtAppVersion;
 
   Future<void> initialize() async {
     await _loadPreferences();
@@ -80,6 +100,9 @@ class VpnController extends ChangeNotifier {
         const Duration(seconds: 4),
         (_) => refreshStatus(),
       );
+    }
+    if (_enableUpdateCheck && !_disposed) {
+      unawaited(checkForUpdates(silent: true));
     }
   }
 
@@ -204,27 +227,74 @@ class VpnController extends ChangeNotifier {
   Future<TunServiceResult> setConnectionMode(String mode) async {
     _busy = true;
     _lastError = null;
+    _tunInstallError = null;
     _safeNotify();
     try {
-      if (mode == 'tun' && !_status.tun.installed) {
+      final needsInstall = mode == 'tun' &&
+          (!_status.tun.installed ||
+              _status.tun.code == 'missing' ||
+              _status.tun.code == 'outdated');
+      if (needsInstall) {
         final installResult = await _installTunService();
         if (installResult is! TunServiceDone) {
           if (installResult is TunServiceFailed) {
             _lastError = installResult.error;
+            _tunInstallError = installResult.error;
           }
           return installResult;
         }
       }
       await _api.setSystemProxy(mode);
+      if (needsInstall) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
       await refreshStatus();
       return const TunServiceDone();
     } catch (e) {
       _lastError = e.toString();
+      if (mode == 'tun') {
+        _tunInstallError = e.toString();
+      }
       return TunServiceFailed(e.toString());
     } finally {
       _busy = false;
       _safeNotify();
     }
+  }
+
+  Future<void> checkForUpdates({bool silent = false}) async {
+    if (_checkingUpdate) return;
+    _checkingUpdate = true;
+    if (!silent) {
+      _updateCheckError = null;
+      _updateDismissed = false;
+    }
+    _safeNotify();
+    try {
+      final release = await _updateChecker.checkForUpdate(
+        currentVersion: currentVersion,
+      );
+      _availableUpdate = release;
+      _updateCheckError = null;
+    } catch (e) {
+      if (!silent) {
+        _updateCheckError = e.toString();
+      }
+    } finally {
+      _checkingUpdate = false;
+      _safeNotify();
+    }
+  }
+
+  void dismissUpdateBanner() {
+    _updateDismissed = true;
+    _safeNotify();
+  }
+
+  Future<bool> openAvailableUpdate() async {
+    final update = _availableUpdate;
+    if (update == null) return false;
+    return _bridge.openExternalUrl(update.bestUrl);
   }
 
   Future<TunServiceResult> _installTunService() async {
@@ -467,6 +537,7 @@ class VpnController extends ChangeNotifier {
     _disposed = true;
     _pollTimer?.cancel();
     _api.dispose();
+    _updateChecker.dispose();
     super.dispose();
   }
 }

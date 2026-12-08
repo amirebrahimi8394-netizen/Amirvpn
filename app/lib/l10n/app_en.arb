@@ -109,5 +109,26 @@
   "tunStatusNotInstalled": "TUN Not Installed",
   "tunInstallCancelled": "TUN installation cancelled",
   "uploadLabel": "Upload",
-  "downloadLabel": "Download"
+  "downloadLabel": "Download",
+  "updateSection": "App Updates",
+  "currentVersionLabel": "Current version: {version}",
+  "@currentVersionLabel": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateAvailableTitle": "Version {version} is available",
+  "@updateAvailableTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "upToDateLabel": "You are on the latest version.",
+  "checkUpdateAction": "Check for Updates",
+  "checkingUpdateLabel": "Checking...",
+  "downloadUpdateAction": "Update & Download"
 }

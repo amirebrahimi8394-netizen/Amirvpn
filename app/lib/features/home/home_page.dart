@@ -53,6 +53,42 @@ class HomePage extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
             children: <Widget>[
+              if (controller.availableUpdate != null &&
+                  !controller.updateDismissed)
+                SurfaceCard(
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Row(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.system_update_alt_rounded,
+                        color: AppTheme.emeraldLight,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          l10n.updateAvailableTitle(
+                            controller.availableUpdate!.version,
+                          ),
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: controller.openAvailableUpdate,
+                        child: Text(l10n.downloadUpdateAction),
+                      ),
+                      IconButton(
+                        onPressed: controller.dismissUpdateBanner,
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                      ),
+                    ],
+                  ),
+                ),
               if (!controller.coreReachable)
                 SurfaceCard(
                   margin: const EdgeInsets.only(bottom: 16),
@@ -807,6 +843,17 @@ class _DesktopConnectionModeCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               tun.message,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: scheme.error),
+            ),
+          ],
+          if (controller.tunInstallError != null &&
+              controller.tunInstallError!.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 8),
+            Text(
+              controller.tunInstallError!,
               style: Theme.of(context)
                   .textTheme
                   .bodySmall

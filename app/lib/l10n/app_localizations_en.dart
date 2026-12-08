@@ -188,4 +188,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get uploadLabel => 'Upload';
   @override
   String get downloadLabel => 'Download';
+  @override
+  String get updateSection => 'App Updates';
+  @override
+  String currentVersionLabel(String version) => 'Current version: $version';
+  @override
+  String updateAvailableTitle(String version) =>
+      'Version $version is available';
+  @override
+  String get upToDateLabel => 'You are on the latest version.';
+  @override
+  String get checkUpdateAction => 'Check for Updates';
+  @override
+  String get checkingUpdateLabel => 'Checking...';
+  @override
+  String get downloadUpdateAction => 'Update & Download';
 }

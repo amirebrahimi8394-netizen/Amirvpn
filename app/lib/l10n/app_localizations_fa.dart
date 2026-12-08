@@ -189,4 +189,19 @@ class AppLocalizationsFa extends AppLocalizations {
   String get uploadLabel => 'ارسال';
   @override
   String get downloadLabel => 'دریافت';
+  @override
+  String get updateSection => 'بروزرسانی برنامه';
+  @override
+  String currentVersionLabel(String version) => 'نسخه فعلی: $version';
+  @override
+  String updateAvailableTitle(String version) =>
+      'نسخه جدید $version منتشر شد';
+  @override
+  String get upToDateLabel => 'برنامه روی آخرین نسخه است.';
+  @override
+  String get checkUpdateAction => 'بررسی بروزرسانی';
+  @override
+  String get checkingUpdateLabel => 'در حال بررسی...';
+  @override
+  String get downloadUpdateAction => 'بروزرسانی و دانلود';
 }
