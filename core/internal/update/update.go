@@ -115,7 +115,7 @@ func AppDir(exe string) string {
 
 // releasesURL is where GitHub serves a release's files:
 // <releasesURL>v<version>/<file>.
-const releasesURL = "https://github.com/amirvpn/amirvpn/releases/download/"
+const releasesURL = "https://github.com/amirebrahimi8394-netizen/Amirvpn/releases/download/"
 
 // ServerEnv names a release server to use instead of GitHub, for trying
 // updates with a local test release: it serves

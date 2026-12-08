@@ -209,7 +209,7 @@ func Install(user string) error {
 	if err := s.Start(); err != nil {
 		return fmt.Errorf("starting the service: %w", err)
 	}
-	return waitForService(15 * time.Second)
+	return waitForService(30 * time.Second)
 }
 
 func stopService(s *mgr.Service) error {

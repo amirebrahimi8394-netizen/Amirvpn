@@ -60,6 +60,13 @@
 | `GET /api/tun/programs` | — | لیست برنامه‌های استثناشده روی TUN دسکتاپ |
 | `GET /api/logs` | — | لاگ‌های اخیر (بدون افشای توکن یا رمز عبور) |
 
+### بررسی و نصب بروزرسانی از GitHub Releases
+| متد و مسیر | بدنه درخواست | ساختار پاسخ واقعی Go |
+| :--- | :--- | :--- |
+| `GET /api/update/check` | — | `{ current_version, latest_version, update_available, tag_name, release_name, release_notes, html_url, published_at, asset_name, download_url, can_self_update }` (ابتدا از طریق پروکسی VPN و در صورت قطع بودن به‌صورت مستقیم از GitHub Releases API مخزن `amirebrahimi8394-netizen/Amirvpn` استعلام می‌گیرد) |
+| `POST /api/update/download` | `{ "version": "0.2.0" }` | شروع دانلود بسته امضاشده از GitHub Release |
+| `POST /api/update/install` | `{ "version": "0.2.0", "pid": 1234, "args": [] }` | جایگزینی امن فایل‌های نسخه جدید و راه‌اندازی مجدد اپ |
+
 ## ۳. پل اندروید (`gomobile`)
 
 کتابخانه `core.aar` (ساخته‌شده از `core/mobile`) توابع زیر را در اختیار لایه Kotlin (`AmirvpnVpnService.kt`) قرار می‌دهد:
