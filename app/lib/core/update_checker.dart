@@ -36,7 +36,7 @@ class UpdateChecker {
 
   static const String builtAppVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '0.3.0',
+    defaultValue: '0.3.1',
   );
 
   final String repoOwner;

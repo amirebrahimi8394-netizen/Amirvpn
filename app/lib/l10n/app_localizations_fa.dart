@@ -122,6 +122,8 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get protocolAuto => 'خودکار (پیشنهادی)';
   @override
+  String get protocolH1 => 'HTTP/1.1 (پایدار)';
+  @override
   String get protocolH2 => 'HTTP/2 (uTLS فایرفاکس)';
   @override
   String get protocolH3 => 'HTTP/3 (QUIC)';

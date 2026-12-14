@@ -46,12 +46,10 @@ const (
 	upstreamBusyWrite = 256 << 10
 	upstreamBusyGrace = 45 * time.Second
 	// upstreamStreamWindow is how much a server may send on one tunnel ahead of
-	// what arrived here. Every tunnel shares one connection, so the answer to a
-	// new one comes behind all of it: the default 4 MiB makes a new connection
-	// wait seconds beside a download (SESSIONS.md). One tunnel's speed is at most
-	// this per round trip. Several tunnels add up: the connection's window stays
-	// large, since a client that stopped reading holds on to its share of it.
-	upstreamStreamWindow = 1 << 20
+	// what arrived here. 4 MiB keeps high-latency links (150-200ms RTT) from
+	// throttling single-stream throughput while multiple pooled H2 connections
+	// isolate new tunnels from bulk downloads.
+	upstreamStreamWindow = 4 << 20
 )
 
 var errProxyHTTP2Unavailable = errors.New("proxy did not negotiate HTTP/2")
@@ -136,7 +134,11 @@ func dialH2ProxySession(proxyURL *url.URL, token string, timeout time.Duration) 
 // newUpstreamH2Transport is the HTTP/2 client of a session to Mozilla.
 func newUpstreamH2Transport() (*http2.Transport, error) {
 	transport, err := http2.ConfigureTransports(&http.Transport{
-		HTTP2: &http.HTTP2Config{MaxReceiveBufferPerStream: upstreamStreamWindow},
+		HTTP2: &http.HTTP2Config{
+			MaxReceiveBufferPerStream:     upstreamStreamWindow,
+			MaxReceiveBufferPerConnection: 16 << 20,
+			MaxReadFrameSize:              256 << 10,
+		},
 	})
 	if err != nil {
 		return nil, err

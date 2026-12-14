@@ -452,8 +452,8 @@ func Default() Config {
 			Listen:              DefaultProxyListen,
 			Transport:           "h2",
 			IPVersion:           "auto",
-			UpstreamConnections: 1,
-			MaxConnections:      256,
+			UpstreamConnections: 4,
+			MaxConnections:      512,
 			IdleSleep:           Duration(DefaultIdleSleep),
 		},
 		Accounts: Accounts{
@@ -624,6 +624,14 @@ func Load(path string) (cfg Config, created bool, err error) {
 	}
 	if cfg.Proxy.AllowLocked {
 		cfg.Proxy.AllowLocked = false
+		rewrite = true
+	}
+	// Upgrade the legacy single-connection default (1 / 256) to the pooled
+	// high-throughput defaults (4 / 512) so existing users avoid HTTP/2
+	// stream saturation in TUN mode without resetting all settings.
+	if cfg.Proxy.UpstreamConnections == 1 && cfg.Proxy.MaxConnections == 256 {
+		cfg.Proxy.UpstreamConnections = 4
+		cfg.Proxy.MaxConnections = 512
 		rewrite = true
 	}
 	// A WARP list with no rule of the user's own follows the defaults, so

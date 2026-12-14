@@ -70,6 +70,7 @@
   "languageEnglish": "English (LTR)",
   "protocolSection": "Transport Protocol",
   "protocolAuto": "Auto (Recommended)",
+  "protocolH1": "HTTP/1.1 (Stable)",
   "protocolH2": "HTTP/2 (uTLS Firefox)",
   "protocolH3": "HTTP/3 (QUIC)",
   "dnsSection": "Encrypted DNS (DoH)",

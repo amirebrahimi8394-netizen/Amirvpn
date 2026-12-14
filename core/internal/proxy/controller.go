@@ -174,7 +174,11 @@ func NewController(cfg ControllerConfig) (*Controller, error) {
 	}
 	sessions := cfg.Sessions
 	if sessions < 1 {
-		sessions = defaultUpstreamConnections
+		if cfg.CustomSession != nil {
+			sessions = 1
+		} else {
+			sessions = defaultUpstreamConnections
+		}
 	}
 	// A pool stays on the server it was made for: after a failover, the
 	// slots it replenishes belong to a session being drained.

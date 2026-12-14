@@ -90,6 +90,7 @@ abstract class AppLocalizations {
   String get languageEnglish;
   String get protocolSection;
   String get protocolAuto;
+  String get protocolH1;
   String get protocolH2;
   String get protocolH3;
   String get dnsSection;

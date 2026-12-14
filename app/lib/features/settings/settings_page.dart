@@ -581,7 +581,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         const SizedBox(height: 16),
 
-        // Transport Protocol (HTTP/2 & HTTP/3)
+        // Transport Protocol (HTTP/1.1, HTTP/2 & HTTP/3)
         SurfaceCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -594,29 +594,37 @@ class _SettingsPageState extends State<SettingsPage> {
                     ?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),
-              SegmentedButton<String>(
-                segments: <ButtonSegment<String>>[
-                  ButtonSegment<String>(
-                    value: 'auto',
-                    label: Text(l10n.protocolAuto),
-                  ),
-                  ButtonSegment<String>(
-                    value: 'h2',
-                    label: Text(l10n.protocolH2),
-                  ),
-                  ButtonSegment<String>(
-                    value: 'h3',
-                    label: Text(l10n.protocolH3),
-                  ),
-                ],
-                selected: <String>{
-                  const <String>{'auto', 'h2', 'h3'}.contains(_transport)
-                      ? _transport
-                      : 'auto',
-                },
-                onSelectionChanged: (Set<String> selection) {
-                  setState(() => _transport = selection.first);
-                },
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SegmentedButton<String>(
+                  segments: <ButtonSegment<String>>[
+                    ButtonSegment<String>(
+                      value: 'auto',
+                      label: Text(l10n.protocolAuto),
+                    ),
+                    ButtonSegment<String>(
+                      value: 'h1',
+                      label: Text(l10n.protocolH1),
+                    ),
+                    ButtonSegment<String>(
+                      value: 'h2',
+                      label: Text(l10n.protocolH2),
+                    ),
+                    ButtonSegment<String>(
+                      value: 'h3',
+                      label: Text(l10n.protocolH3),
+                    ),
+                  ],
+                  selected: <String>{
+                    const <String>{'auto', 'h1', 'h2', 'h3'}
+                            .contains(_transport)
+                        ? _transport
+                        : 'auto',
+                  },
+                  onSelectionChanged: (Set<String> selection) {
+                    setState(() => _transport = selection.first);
+                  },
+                ),
               ),
             ],
           ),

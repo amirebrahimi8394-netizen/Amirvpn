@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"net"
@@ -155,6 +156,10 @@ func (p *proxySessionPool) applyCurrentToken(session proxySession) error {
 	return updater.UpdateToken(token)
 }
 
+type saturableSession interface {
+	saturated() bool
+}
+
 func (p *proxySessionPool) openTunnel(authority, clientKey string) (net.Conn, error) {
 	if p == nil || len(p.sessions) == 0 {
 		return nil, ErrNoUsableSession
@@ -162,6 +167,7 @@ func (p *proxySessionPool) openTunnel(authority, clientKey string) (net.Conn, er
 
 	start := p.nextSlot(clientKey)
 	var lastErr error
+	saturatedFallback := -1
 	for i := 0; i < len(p.sessions); i++ {
 		slot := (start + i) % len(p.sessions)
 		pooled := p.slot(slot)
@@ -178,6 +184,15 @@ func (p *proxySessionPool) openTunnel(authority, clientKey string) (net.Conn, er
 			}
 			continue
 		}
+		if len(p.sessions) > 1 {
+			if sat, ok := session.(saturableSession); ok && sat.saturated() {
+				pooled.release()
+				if saturatedFallback < 0 {
+					saturatedFallback = slot
+				}
+				continue
+			}
+		}
 		conn, err := session.OpenTunnel(authority)
 		if err == nil {
 			p.rememberClientSlot(clientKey, start, slot)
@@ -188,11 +203,31 @@ func (p *proxySessionPool) openTunnel(authority, clientKey string) (net.Conn, er
 		}
 		pooled.release()
 		lastErr = err
+		if errors.Is(err, errSessionSaturated) {
+			// The session is busy, not dead: spill over to another slot without
+			// retiring this one.
+			continue
+		}
 		if !shouldRebuildProxySession(err) {
 			return nil, err
 		}
 		p.setClientFallback(clientKey, start, slot, (slot+1)%len(p.sessions))
 		p.retireSlot(slot, pooled)
+	}
+	if saturatedFallback >= 0 {
+		if pooled := p.slot(saturatedFallback); pooled != nil {
+			if session, ok := pooled.acquire(); ok {
+				conn, err := session.OpenTunnel(authority)
+				if err == nil {
+					return &pooledTunnelConn{
+						Conn:    conn,
+						release: pooled.release,
+					}, nil
+				}
+				pooled.release()
+				lastErr = err
+			}
+		}
 	}
 	if lastErr != nil {
 		return nil, lastErr

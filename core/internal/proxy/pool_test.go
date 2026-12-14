@@ -369,3 +369,36 @@ func TestProxySessionPoolReplenishesBrokenSession(t *testing.T) {
 		t.Fatal("expected replenished session to receive a tunnel")
 	}
 }
+
+func TestProxySessionPoolSpillsOverWhenSaturated(t *testing.T) {
+	t.Parallel()
+
+	busy := &fakeProxySession{openErr: errSessionSaturated}
+	free := &fakeProxySession{}
+	sessions := []*fakeProxySession{busy, free}
+	var created atomic.Int32
+	pool, err := newProxySessionPool(2, func() (proxySession, error) {
+		idx := int(created.Add(1)) - 1
+		if idx >= len(sessions) {
+			return nil, errors.New("unexpected replacement for saturated session")
+		}
+		return sessions[idx], nil
+	})
+	if err != nil {
+		t.Fatalf("newProxySessionPool returned error: %v", err)
+	}
+	defer pool.Close()
+
+	conn, err := pool.OpenTunnel("example.com:443")
+	if err != nil {
+		t.Fatalf("OpenTunnel returned error: %v", err)
+	}
+	_ = conn.Close()
+
+	if got := free.openCount.Load(); got != 1 {
+		t.Fatalf("expected free session to handle spillover tunnel, got %d", got)
+	}
+	if got := busy.closeCount.Load(); got != 0 {
+		t.Fatalf("saturated session must not be retired/closed, closeCount=%d", got)
+	}
+}

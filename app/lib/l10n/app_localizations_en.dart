@@ -121,6 +121,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get protocolAuto => 'Auto (Recommended)';
   @override
+  String get protocolH1 => 'HTTP/1.1 (Stable)';
+  @override
   String get protocolH2 => 'HTTP/2 (uTLS Firefox)';
   @override
   String get protocolH3 => 'HTTP/3 (QUIC)';

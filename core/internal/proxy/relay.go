@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	copyBufferSize        = 64 * 1024
+	copyBufferSize        = 128 * 1024
 	halfCloseDrainTimeout = 2 * time.Minute
 )
 
