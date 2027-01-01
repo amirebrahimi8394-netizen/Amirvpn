@@ -209,6 +209,8 @@ func (d *Daemon) wake(e *proxyEngine, why wakeReason) error {
 	var err error
 	cfg := d.config()
 	switch activeBackend(cfg, d.mgr.Len() > 0) {
+	case "dnstt":
+		controller, err = d.connectDNSTT(ctx, e)
 	case "worker":
 		controller, err = d.connectWorker(ctx, e)
 	case "warp":

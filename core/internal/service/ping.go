@@ -106,8 +106,8 @@ const (
 	// candidate for the fastest, and testing it again costs the most time,
 	// waiting for its timeout. Its last figure stays on the list. The skip
 	// is short and belongs to one network: on another one, all are tested.
-	slowPingMS   = 210
-	slowPingSkip = 10 * time.Minute
+	slowPingMS   = 650
+	slowPingSkip = 3 * time.Minute
 )
 
 // measureLocations measures the given locations (all when codes is

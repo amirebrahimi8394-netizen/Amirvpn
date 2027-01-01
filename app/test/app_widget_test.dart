@@ -14,17 +14,17 @@ MockClient _buildMockCore({
   bool connected = false,
   bool connecting = false,
   bool includeAccount = true,
-  String connectionMode = 'auto',
+  String connectionMode = 'fastly',
   String activeBackend = 'fastly',
-  String warpEndpoint = '',
-  bool workerConfigured = false,
+  bool dnsttConfigured = false,
+  String selection = 'DE',
 }) {
   var isOn = connected;
   var isConnecting = connecting;
   var mode = connectionMode;
   var backend = activeBackend;
-  var endpoint = warpEndpoint;
-  var workerReady = workerConfigured;
+  var dnsttReady = dnsttConfigured;
+  var selected = selection;
   return MockClient((http.Request request) async {
     calls.add('${request.method} ${request.url.path}');
     switch (request.url.path) {
@@ -34,12 +34,11 @@ MockClient _buildMockCore({
             'state': isConnecting
                 ? 'connecting'
                 : (isOn ? 'running' : 'off'),
-            'selection': 'DE',
-            'selection_name': 'Germany',
+            'selection': selected,
+            'selection_name': selected == 'DE' ? 'Germany' : '',
             'connection_mode': mode,
             'active_backend': backend,
-            'warp_endpoint': endpoint,
-            'worker_configured': workerReady,
+            'dnstt_configured': dnsttReady,
             if (includeAccount)
               'active_account': <String, dynamic>{
                 'id': 'acc-1',
@@ -59,51 +58,56 @@ MockClient _buildMockCore({
         isConnecting = false;
         isOn = body['on'] == true;
         return http.Response('{}', 200);
+      case '/api/location':
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        selected = (body['country'] as String?) ?? '';
+        return http.Response('{"saved":true}', 200);
       case '/api/mode':
         final body = jsonDecode(request.body) as Map<String, dynamic>;
-        mode = (body['mode'] as String?) ?? 'auto';
-        backend = mode == 'auto' ? 'warp' : mode;
+        mode = (body['mode'] as String?) ?? 'fastly';
+        backend = mode == 'dnstt' ? 'dnstt' : 'fastly';
         return http.Response(
           jsonEncode(<String, dynamic>{'mode': mode, 'saved': true}),
           200,
         );
-      case '/api/warp/scan':
-        endpoint = '162.159.192.1:2408';
+      case '/api/dnstt/scan':
         return http.Response(
           jsonEncode(<String, dynamic>{
             'ok': true,
-            'best_endpoint': endpoint,
-            'best_latency_ms': 46,
+            'best_resolver': '8.8.8.8:53',
+            'best_transport': 'udp',
+            'best_latency_ms': 44,
             'results': <Map<String, dynamic>>[
               <String, dynamic>{
-                'endpoint': endpoint,
-                'latency_ms': 46,
+                'resolver': '8.8.8.8:53',
+                'transport': 'udp',
+                'label': 'Google',
+                'latency_ms': 44,
                 'ok': true,
               },
             ],
           }),
           200,
         );
-      case '/api/worker/parse':
+      case '/api/dnstt/parse':
         return http.Response(
           jsonEncode(<String, dynamic>{
-            'address': '104.16.132.229',
-            'port': 443,
-            'host': 'cf-worker.workers.dev',
-            'uuid': '11111111-2222-3333-4444-555555555555',
-            'path': '/?ed=2048',
-            'fragment': 'sni',
-            'fingerprint': 'chrome',
+            'domain': 't.example.com',
+            'pubkey':
+                '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+            'transport': 'udp',
+            'resolver': '8.8.8.8:53',
+            'mtu': 1232,
           }),
           200,
         );
-      case '/api/worker/test':
+      case '/api/dnstt/test':
         return http.Response(
           jsonEncode(<String, dynamic>{
             'ok': true,
-            'ms': 95,
-            'colo': 'AMS',
-            'ip': '198.51.100.10',
+            'ms': 92,
+            'resolver': '8.8.8.8:53',
+            'transport': 'udp',
           }),
           200,
         );
@@ -111,6 +115,11 @@ MockClient _buildMockCore({
         return http.Response(
           jsonEncode(<String, dynamic>{
             'locations': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'code': 'REC',
+                'name': 'Recommended',
+                'recommended': true,
+              },
               <String, dynamic>{
                 'country_code': 'DE',
                 'country_name': 'Germany',
@@ -143,7 +152,7 @@ MockClient _buildMockCore({
         );
       case '/api/settings':
         if (request.method == 'PUT') {
-          workerReady = true;
+          dnsttReady = true;
           return http.Response('{"saved":true}', 200);
         }
         return http.Response(
@@ -158,8 +167,13 @@ MockClient _buildMockCore({
             },
             'network': <String, dynamic>{
               'connection_mode': mode,
-              'warp_endpoint': endpoint,
-              'warp_noise': true,
+              'dnstt': <String, dynamic>{
+                'domain': 't.example.com',
+                'pubkey': '',
+                'transport': 'udp',
+                'resolver': '',
+                'mtu': 1232,
+              },
             },
           }),
           200,
@@ -241,17 +255,12 @@ void main() {
   });
 
   testWidgets(
-      'selects Direct WARP mode without Firefox account and scans clean IP',
+      'shows unified automatic fastest server without REC duplicate in ServersPage',
       (WidgetTester tester) async {
     final calls = <String>[];
     final api = AmirvpnApiClient(
       localToken: 'unit-token',
-      httpClient: _buildMockCore(
-        calls: calls,
-        includeAccount: false,
-        connectionMode: 'warp',
-        activeBackend: 'warp',
-      ),
+      httpClient: _buildMockCore(calls: calls, selection: ''),
     );
     final controller = VpnController(
       apiClient: api,
@@ -263,34 +272,23 @@ void main() {
     await tester.pumpWidget(AmirvpnApp(controller: controller));
     await tester.pumpAndSettle();
 
-    // No Firefox account warning in Direct WARP mode.
-    expect(find.text('ورود'), findsNothing);
-    expect(find.text('WARP مستقیم'), findsWidgets);
+    await tester.tap(find.text('سرورها'));
+    await tester.pumpAndSettle();
 
-    // Scan clean IP via POST /api/warp/scan.
-    final scanBtn = find.text('اسکن آی‌پی تمیز');
-    await tester.ensureVisible(scanBtn);
-    await tester.pumpAndSettle();
-    await tester.tap(scanBtn);
-    await tester.pumpAndSettle();
-    expect(calls, contains('POST /api/warp/scan'));
-    expect(find.textContaining('162.159.192.1:2408'), findsWidgets);
+    expect(find.text('خودکار (سریع‌ترین)'), findsOneWidget);
+    expect(find.text('پیشنهادی'), findsNothing);
+    expect(find.text('REC'), findsNothing);
+    expect(find.text('Germany'), findsOneWidget);
 
-    // Scroll back to the top where the power button sits, then connect
-    // without any Firefox account.
-    await tester.drag(find.byType(ListView).first, const Offset(0, 500));
+    await tester.tap(find.text('خودکار (سریع‌ترین)'));
     await tester.pumpAndSettle();
-    final connectBtn = find.text('اتصال');
-    expect(connectBtn, findsOneWidget);
-    await tester.tap(connectBtn);
-    await tester.pumpAndSettle();
-    expect(calls, contains('POST /api/power'));
-    expect(find.text('قطع اتصال'), findsOneWidget);
+    expect(calls, contains('POST /api/location'));
+    expect(controller.status.selection, 'fastest');
 
     controller.dispose();
   });
 
-  testWidgets('switches to Worker mode and tests Worker connection',
+  testWidgets('configures and tests Emergency DNS Tunnel (DNSTT) in Settings',
       (WidgetTester tester) async {
     final calls = <String>[];
     final api = AmirvpnApiClient(
@@ -298,8 +296,8 @@ void main() {
       httpClient: _buildMockCore(
         calls: calls,
         includeAccount: false,
-        connectionMode: 'auto',
-        activeBackend: 'warp',
+        connectionMode: 'fastly',
+        activeBackend: 'fastly',
       ),
     );
     final controller = VpnController(
@@ -312,21 +310,35 @@ void main() {
     await tester.pumpWidget(AmirvpnApp(controller: controller));
     await tester.pumpAndSettle();
 
-    final workerModeChip = find.text('Worker ضد‌فیلتر').first;
-    await tester.ensureVisible(workerModeChip);
+    await tester.tap(find.text('تنظیمات'));
     await tester.pumpAndSettle();
-    await tester.tap(workerModeChip);
+
+    final dnsttSegment = find.descendant(
+      of: find.byType(SegmentedButton<String>),
+      matching: find.text('تونل اضطراری DNS (DNSTT)'),
+    );
+    await tester.ensureVisible(dnsttSegment);
+    await tester.pumpAndSettle();
+    await tester.tap(dnsttSegment);
     await tester.pumpAndSettle();
     expect(calls, contains('POST /api/mode'));
-    expect(controller.status.connectionMode, 'worker');
+    expect(controller.status.connectionMode, 'dnstt');
 
-    final testWorkerBtn = find.text('تست اتصال Worker').first;
-    await tester.ensureVisible(testWorkerBtn);
+    final scanBtn = find.text('اسکن Resolver سالم');
+    await tester.ensureVisible(scanBtn);
     await tester.pumpAndSettle();
-    await tester.tap(testWorkerBtn);
+    await tester.tap(scanBtn);
     await tester.pumpAndSettle();
-    expect(calls, contains('POST /api/worker/test'));
-    expect(find.textContaining('AMS'), findsOneWidget);
+    expect(calls, contains('POST /api/dnstt/scan'));
+    expect(find.textContaining('8.8.8.8:53'), findsWidgets);
+
+    final testBtn = find.text('تست تونل DNS');
+    await tester.ensureVisible(testBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(testBtn);
+    await tester.pumpAndSettle();
+    expect(calls, contains('POST /api/dnstt/test'));
+    expect(find.textContaining('UDP'), findsWidgets);
 
     controller.dispose();
   });

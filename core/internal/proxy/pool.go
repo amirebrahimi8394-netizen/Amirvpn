@@ -52,18 +52,36 @@ func newProxySessionPool(size int, create func() (proxySession, error), setCreat
 	if len(setCreateToken) > 0 {
 		pool.setCreateToken = setCreateToken[0]
 	}
+	type slotResult struct {
+		session proxySession
+		err     error
+	}
+	results := make([]slotResult, size)
+	if size == 1 {
+		results[0].session, results[0].err = create()
+	} else {
+		var wg sync.WaitGroup
+		for i := 0; i < size; i++ {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				s, err := create()
+				results[idx] = slotResult{session: s, err: err}
+			}(i)
+		}
+		wg.Wait()
+	}
 	successes := 0
 	var firstErr error
-	for i := 0; i < size; i++ {
-		session, err := create()
-		if err != nil {
+	for i, res := range results {
+		if res.err != nil {
 			if firstErr == nil {
-				firstErr = err
+				firstErr = res.err
 			}
-			logx.Warn("creating upstream session failed slot=%d size=%d err=%s", i+1, size, logx.Err(err))
+			logx.Warn("creating upstream session failed slot=%d size=%d err=%s", i+1, size, logx.Err(res.err))
 			continue
 		}
-		pool.sessions[i] = newPooledProxySession(session)
+		pool.sessions[i] = newPooledProxySession(res.session)
 		successes++
 	}
 	if successes == 0 {
@@ -235,8 +253,19 @@ func (p *proxySessionPool) openTunnel(authority, clientKey string) (net.Conn, er
 	return nil, ErrNoUsableSession
 }
 
-func (p *proxySessionPool) nextSlot(clientKey string) int {
+func isLoopbackClientKey(clientKey string) bool {
 	if clientKey == "" {
+		return false
+	}
+	ip := net.ParseIP(strings.TrimSpace(clientKey))
+	return ip != nil && ip.IsLoopback()
+}
+
+func (p *proxySessionPool) nextSlot(clientKey string) int {
+	// Distribute local/loopback traffic (desktop browser, TUN, Android) across
+	// all upstream sessions via round-robin so a single TCP/H2 flow never
+	// bottlenecks the whole device.
+	if clientKey == "" || isLoopbackClientKey(clientKey) {
 		return int((p.next.Add(1) - 1) % uint64(len(p.sessions)))
 	}
 
@@ -254,7 +283,7 @@ func (p *proxySessionPool) nextSlot(clientKey string) int {
 }
 
 func (p *proxySessionPool) rememberClientSlot(clientKey string, initialSlot, actualSlot int) {
-	if clientKey == "" || initialSlot == actualSlot {
+	if clientKey == "" || isLoopbackClientKey(clientKey) || initialSlot == actualSlot {
 		return
 	}
 	p.mu.Lock()
@@ -266,7 +295,7 @@ func (p *proxySessionPool) rememberClientSlot(clientKey string, initialSlot, act
 }
 
 func (p *proxySessionPool) setClientFallback(clientKey string, initialSlot, failedSlot, fallbackSlot int) {
-	if clientKey == "" {
+	if clientKey == "" || isLoopbackClientKey(clientKey) {
 		return
 	}
 	p.mu.Lock()

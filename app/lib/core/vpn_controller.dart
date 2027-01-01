@@ -48,16 +48,16 @@ class VpnController extends ChangeNotifier {
   bool _coreReachable = false;
   bool _busy = false;
   bool _pinging = false;
-  bool _scanningWarp = false;
-  bool _testingWorker = false;
-  bool _parsingWorkerUri = false;
+  bool _scanningDnstt = false;
+  bool _testingDnstt = false;
+  bool _parsingDnsttUri = false;
   String? _lastError;
   String? _tunInstallError;
   ConnectionTestResult? _lastConnectionTest;
   DnsTestResult? _lastDnsTest;
   RouteTestResult? _lastRouteTest;
-  WarpScanResult? _lastWarpScan;
-  WorkerTestResult? _lastWorkerTest;
+  DnsttScanResult? _lastDnsttScan;
+  DnsttTestResult? _lastDnsttTest;
   AppReleaseInfo? _availableUpdate;
   bool _checkingUpdate = false;
   bool _updateDismissed = false;
@@ -74,16 +74,16 @@ class VpnController extends ChangeNotifier {
   bool get coreReachable => _coreReachable;
   bool get busy => _busy;
   bool get pinging => _pinging;
-  bool get scanningWarp => _scanningWarp;
-  bool get testingWorker => _testingWorker;
-  bool get parsingWorkerUri => _parsingWorkerUri;
+  bool get scanningDnstt => _scanningDnstt;
+  bool get testingDnstt => _testingDnstt;
+  bool get parsingDnsttUri => _parsingDnsttUri;
   String? get lastError => _lastError;
   String? get tunInstallError => _tunInstallError;
   ConnectionTestResult? get lastConnectionTest => _lastConnectionTest;
   DnsTestResult? get lastDnsTest => _lastDnsTest;
   RouteTestResult? get lastRouteTest => _lastRouteTest;
-  WarpScanResult? get lastWarpScan => _lastWarpScan;
-  WorkerTestResult? get lastWorkerTest => _lastWorkerTest;
+  DnsttScanResult? get lastDnsttScan => _lastDnsttScan;
+  DnsttTestResult? get lastDnsttTest => _lastDnsttTest;
   AppReleaseInfo? get availableUpdate => _availableUpdate;
   bool get checkingUpdate => _checkingUpdate;
   bool get updateDismissed => _updateDismissed;
@@ -104,6 +104,14 @@ class VpnController extends ChangeNotifier {
       // Core may not be running yet; polling will recover automatically.
     }
     await refreshAll();
+    if (_coreReachable && _enablePolling && !_disposed) {
+      if (_status.selection.isEmpty) {
+        await selectLocation('fastest');
+      }
+      if (!_disposed) {
+        unawaited(pingLocations());
+      }
+    }
     if (_enablePolling && !_disposed) {
       _pollTimer?.cancel();
       _pollTimer = Timer.periodic(
@@ -230,7 +238,7 @@ class VpnController extends ChangeNotifier {
     }
   }
 
-  /// Switches primary VPN backend mode (`auto`, `fastly`, `warp`, or `worker`).
+  /// Switches primary VPN backend mode (`fastly` or `dnstt`).
   Future<bool> setBackendMode(String mode) async {
     _busy = true;
     _lastError = null;
@@ -249,58 +257,65 @@ class VpnController extends ChangeNotifier {
     }
   }
 
-  /// Runs the built-in Cloudflare WARP clean IP scanner.
-  Future<WarpScanResult?> scanWarpEndpoints({int sample = 10}) async {
-    if (_scanningWarp) return _lastWarpScan;
-    _scanningWarp = true;
+  /// Scans healthy UDP/DoH/DoT DNS resolvers for the DNSTT emergency tunnel.
+  Future<DnsttScanResult?> scanDnsttResolvers({String domain = ''}) async {
+    if (_scanningDnstt) return _lastDnsttScan;
+    _scanningDnstt = true;
     _lastError = null;
     _safeNotify();
     try {
-      final res = await _api.scanWarpEndpoints(sample: sample);
-      _lastWarpScan = res;
-      await refreshStatus();
+      final res = await _api.scanDnsttResolvers(domain: domain);
+      _lastDnsttScan = res;
+      if (res.ok && res.bestResolver.isNotEmpty) {
+        _settings = _settings.copyWith(
+          dnstt: _settings.dnstt.copyWith(
+            resolver: res.bestResolver,
+            transport: res.bestTransport,
+          ),
+        );
+      }
       return res;
     } catch (e) {
       _lastError = e.toString();
       return null;
     } finally {
-      _scanningWarp = false;
+      _scanningDnstt = false;
       _safeNotify();
     }
   }
 
-  /// Parses a `vless://...` URI through the Go core without logging secrets.
-  Future<WorkerConfigModel?> parseWorkerUri(String uri) async {
+  /// Parses a one-line `dnstt://...` URI through the Go core without logging secrets.
+  Future<DnsttConfigModel?> parseDnsttUri(String uri) async {
     if (uri.trim().isEmpty) return null;
-    _parsingWorkerUri = true;
+    _parsingDnsttUri = true;
     _lastError = null;
     _safeNotify();
     try {
-      return await _api.parseWorkerUri(uri);
+      return await _api.parseDnsttUri(uri);
     } catch (e) {
       _lastError = e.toString();
       return null;
     } finally {
-      _parsingWorkerUri = false;
+      _parsingDnsttUri = false;
       _safeNotify();
     }
   }
 
-  /// Tests connectivity through the Cloudflare Worker VLESS+WS+Fragment tunnel.
-  Future<WorkerTestResult?> testWorker({WorkerConfigModel? config}) async {
-    if (_testingWorker) return _lastWorkerTest;
-    _testingWorker = true;
+  /// Tests DNS reachability and first Noise_NK packet to the DNSTT server.
+  Future<DnsttTestResult?> testDnstt({DnsttConfigModel? config}) async {
+    if (_testingDnstt) return _lastDnsttTest;
+    _testingDnstt = true;
     _lastError = null;
     _safeNotify();
     try {
-      final res = await _api.testWorker(config: config);
-      _lastWorkerTest = res;
+      final res = await _api.testDnstt(config: config);
+      _lastDnsttTest = res;
       return res;
     } catch (e) {
       _lastError = e.toString();
       return null;
     } finally {
-      _testingWorker = false;
+      _testingDnstt = false;
       _safeNotify();
     }
   }

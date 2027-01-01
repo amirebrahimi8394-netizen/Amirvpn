@@ -208,74 +208,48 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get backendModeSection => 'Connection Mode';
   @override
-  String get backendModeAuto => 'Auto';
+  String get backendModeFastly => 'Mozilla (Fastest)';
   @override
-  String get backendModeFastly => 'Mozilla / Fastly';
+  String get backendModeDnstt => 'Emergency DNS Tunnel (DNSTT)';
   @override
-  String get backendModeWarp => 'Direct WARP';
+  String get dnsttSettingsSection => 'Emergency DNS Tunnel (DNSTT)';
   @override
-  String get backendModeWorker => 'Anti-Censorship Worker';
+  String get dnsttImportUriLabel => 'Paste one-line config (dnstt://...)';
   @override
-  String get activeBackendLabel => 'Active Engine';
+  String get dnsttImportAction => 'Apply';
   @override
-  String get noAccountNotRequiredHint =>
-      'No Firefox account required in this mode.';
+  String get dnsttImportSuccess =>
+      'DNSTT config parsed. Press Save to apply.';
   @override
-  String get warpSettingsSection => 'Direct WARP (MASQUE + Noise)';
+  String get dnsttDomainLabel => 'Tunnel Domain';
   @override
-  String get warpEndpointLabel => 'Clean WARP Endpoint (optional IP:port)';
+  String get dnsttPubkeyLabel => 'Public Key (Hex)';
   @override
-  String get warpCurrentEndpointLabel => 'Selected Endpoint';
+  String get dnsttTransportLabel => 'DNS Transport';
   @override
-  String get warpScanAction => 'Scan Clean IP';
+  String get dnsttResolverLabel => 'Resolver';
   @override
-  String get warpScanningLabel => 'Scanning clean IPs...';
+  String get dnsttScanAction => 'Scan Healthy Resolver';
   @override
-  String warpScanSuccess(String endpoint, int ms) =>
-      'Best IP: $endpoint ($ms ms)';
+  String get dnsttScanningLabel => 'Scanning resolvers...';
   @override
-  String get warpScanFailed => 'No healthy WARP endpoint found.';
+  String dnsttScanSuccess(String resolver, int ms) =>
+      'Fastest resolver: $resolver ($ms ms)';
   @override
-  String get warpNoiseLabel => 'Enable UDP Noise (Anti-DPI)';
+  String get dnsttScanFailed => 'No healthy DNS resolver found.';
   @override
-  String get workerSettingsSection =>
-      'Cloudflare Worker / Pages (VLESS+WS+Fragment)';
+  String get dnsttTestAction => 'Test DNS Tunnel';
   @override
-  String get workerImportUriLabel => 'Paste vless:// link for quick import';
+  String get dnsttTestingLabel => 'Testing DNS tunnel...';
   @override
-  String get workerImportAction => 'Import';
+  String dnsttTestPassed(int ms, String transport) =>
+      'DNS tunnel OK ($ms ms · $transport)';
   @override
-  String get workerImportSuccess =>
-      'VLESS link imported. Press Save to apply.';
+  String get dnsttTestFailed => 'DNS tunnel test failed';
   @override
-  String get workerAddressLabel => 'Clean Cloudflare IP / Address';
+  String get dnsttConfiguredBadge => 'Configured';
   @override
-  String get workerPortLabel => 'Port';
+  String get dnsttNotConfiguredBadge => 'Not Configured';
   @override
-  String get workerHostLabel => 'Host / SNI (Worker or Pages domain)';
-  @override
-  String get workerUuidLabel => 'UUID';
-  @override
-  String get workerPathLabel => 'WebSocket Path';
-  @override
-  String get workerFragmentLabel => 'TLS Fragment';
-  @override
-  String get workerFingerprintLabel => 'uTLS Fingerprint';
-  @override
-  String get workerSaveAction => 'Save Worker';
-  @override
-  String get workerTestAction => 'Test Worker';
-  @override
-  String get workerTestingLabel => 'Testing Worker...';
-  @override
-  String get workerConfiguredBadge => 'Configured';
-  @override
-  String get workerNotConfiguredBadge => 'Not Configured';
-  @override
-  String get workerConfigureAction => 'Configure Worker';
-  @override
-  String workerTestPassed(int ms, String colo) =>
-      'Worker OK ($ms ms · $colo)';
-  @override
-  String get workerTestFailed => 'Worker test failed';
+  String get dnsttConfigureAction => 'Configure DNSTT';
 }

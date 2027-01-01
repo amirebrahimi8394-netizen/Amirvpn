@@ -30,7 +30,7 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get activeServerLabel => 'سرور فعال';
   @override
-  String get autoBestServer => 'خودکار (سریع‌ترین سرور)';
+  String get autoBestServer => 'خودکار (سریع‌ترین)';
   @override
   String get recommendedServer => 'پیشنهادی';
   @override
@@ -207,76 +207,50 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get downloadUpdateAction => 'بروزرسانی و دانلود';
   @override
-  String get backendModeSection => 'حالت اتصال VPN';
+  String get backendModeSection => 'حالت اتصال';
   @override
-  String get backendModeAuto => 'خودکار';
+  String get backendModeFastly => 'موزیلا (سریع‌ترین)';
   @override
-  String get backendModeFastly => 'موزیلا / Fastly';
+  String get backendModeDnstt => 'تونل اضطراری DNS (DNSTT)';
   @override
-  String get backendModeWarp => 'WARP مستقیم';
+  String get dnsttSettingsSection => 'تونل اضطراری DNS (DNSTT)';
   @override
-  String get backendModeWorker => 'Worker ضد‌فیلتر';
+  String get dnsttImportUriLabel => 'پیست کانفیگ یک‌خطی (dnstt://...)';
   @override
-  String get activeBackendLabel => 'موتور فعال';
+  String get dnsttImportAction => 'اعمال';
   @override
-  String get noAccountNotRequiredHint =>
-      'در این حالت نیازی به اکانت فایرفاکس نیست.';
+  String get dnsttImportSuccess =>
+      'کانفیگ DNSTT تجزیه شد. برای اعمال نهایی ذخیره کنید.';
   @override
-  String get warpSettingsSection => 'تنظیمات WARP مستقیم (MASQUE + Noise)';
+  String get dnsttDomainLabel => 'دامنه تونل (Domain)';
   @override
-  String get warpEndpointLabel => 'آدرس آی‌پی تمیز WARP (اختیاری IP:port)';
+  String get dnsttPubkeyLabel => 'کلید عمومی (Public Key Hex)';
   @override
-  String get warpCurrentEndpointLabel => 'آی‌پی انتخاب‌شده';
+  String get dnsttTransportLabel => 'نوع انتقال DNS';
   @override
-  String get warpScanAction => 'اسکن آی‌پی تمیز';
+  String get dnsttResolverLabel => 'آدرس Resolver';
   @override
-  String get warpScanningLabel => 'در حال اسکن آی‌پی تمیز...';
+  String get dnsttScanAction => 'اسکن Resolver سالم';
   @override
-  String warpScanSuccess(String endpoint, int ms) =>
-      'بهترین IP: $endpoint ($ms میلی‌ثانیه)';
+  String get dnsttScanningLabel => 'در حال اسکن Resolver...';
   @override
-  String get warpScanFailed => 'آی‌پی تمیز سالمی برای WARP پیدا نشد.';
+  String dnsttScanSuccess(String resolver, int ms) =>
+      'سریع‌ترین Resolver: $resolver ($ms میلی‌ثانیه)';
   @override
-  String get warpNoiseLabel => 'فعال‌سازی UDP Noise (ضد فیلترینگ)';
+  String get dnsttScanFailed => 'Resolver سالمی پیدا نشد.';
   @override
-  String get workerSettingsSection =>
-      'تنظیمات Cloudflare Worker / Pages (VLESS+WS+Fragment)';
+  String get dnsttTestAction => 'تست تونل DNS';
   @override
-  String get workerImportUriLabel => 'پیست لینک vless:// برای ایمپورت سریع';
+  String get dnsttTestingLabel => 'در حال تست تونل DNS...';
   @override
-  String get workerImportAction => 'ایمپورت';
+  String dnsttTestPassed(int ms, String transport) =>
+      'تونل DNS تایید شد ($ms میلی‌ثانیه · $transport)';
   @override
-  String get workerImportSuccess =>
-      'لینک VLESS ایمپورت شد. برای اعمال ذخیره کنید.';
+  String get dnsttTestFailed => 'تست تونل DNS ناموفق بود';
   @override
-  String get workerAddressLabel => 'آی‌پی تمیز کلودفلر (Address)';
+  String get dnsttConfiguredBadge => 'پیکربندی‌شده';
   @override
-  String get workerPortLabel => 'پورت';
+  String get dnsttNotConfiguredBadge => 'تنظیم‌نشده';
   @override
-  String get workerHostLabel => 'Host / SNI (دامنه Worker یا Pages)';
-  @override
-  String get workerUuidLabel => 'UUID';
-  @override
-  String get workerPathLabel => 'مسیر WebSocket (Path)';
-  @override
-  String get workerFragmentLabel => 'تکه‌تکه‌سازی TLS (Fragment)';
-  @override
-  String get workerFingerprintLabel => 'اثرانگشت TLS (Fingerprint)';
-  @override
-  String get workerSaveAction => 'ذخیره Worker';
-  @override
-  String get workerTestAction => 'تست اتصال Worker';
-  @override
-  String get workerTestingLabel => 'در حال تست Worker...';
-  @override
-  String get workerConfiguredBadge => 'پیکربندی‌شده';
-  @override
-  String get workerNotConfiguredBadge => 'تنظیم‌نشده';
-  @override
-  String get workerConfigureAction => 'تنظیم Worker';
-  @override
-  String workerTestPassed(int ms, String colo) =>
-      'اتصال Worker موفق ($ms میلی‌ثانیه · $colo)';
-  @override
-  String get workerTestFailed => 'تست اتصال Worker ناموفق بود';
+  String get dnsttConfigureAction => 'تنظیم DNSTT';
 }

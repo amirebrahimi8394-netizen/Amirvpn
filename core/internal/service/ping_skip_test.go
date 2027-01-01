@@ -25,7 +25,7 @@ func TestSlowLocationsAreSkippedForAWhile(t *testing.T) {
 	t.Cleanup(func() { networkNow, pingLocations = oldNetwork, oldPing })
 	networkNow = func() (string, bool) { return network, true }
 
-	figures := map[string]int64{"NL": 80, "US": 300, "JP": 0} // JP answers nothing
+	figures := map[string]int64{"NL": 80, "US": 800, "JP": 0} // JP answers nothing
 	var measured []string
 	pingLocations = func(_ context.Context, targets []proxy.Candidate, _ string, _ func(proxy.LocationPing)) []proxy.LocationPing {
 		measured = measured[:0]
@@ -58,8 +58,8 @@ func TestSlowLocationsAreSkippedForAWhile(t *testing.T) {
 		t.Fatalf("the answer lists %d locations; want all three, the skipped with their last figure", len(results))
 	}
 	for _, r := range results {
-		if r.Code == "US" && (r.PingMS != 300 || !r.Cached) {
-			t.Fatalf("US: %d ms cached=%v; want its last figure, 300, marked cached", r.PingMS, r.Cached)
+		if r.Code == "US" && (r.PingMS != 800 || !r.Cached) {
+			t.Fatalf("US: %d ms cached=%v; want its last figure, 800, marked cached", r.PingMS, r.Cached)
 		}
 		if r.Code == "NL" && r.Cached {
 			t.Fatal("NL was measured now but is marked cached")

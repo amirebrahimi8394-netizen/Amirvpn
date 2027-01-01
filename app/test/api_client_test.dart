@@ -514,10 +514,12 @@ void main() {
       controller.dispose();
     });
 
-    test('supports v0.3.0 connection modes, WARP scan, and Worker parse/test',
+    test('supports v0.4.0 DNSTT mode, resolver scan, parse, and tunnel test',
         () async {
       final recorded = <String>[];
       Map<String, dynamic>? savedPayload;
+      const samplePubkey =
+          '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
       final mockClient = MockClient((http.Request request) async {
         recorded.add('${request.method} ${request.url.path}');
@@ -531,44 +533,43 @@ void main() {
               }),
               200,
             );
-          case '/api/warp/scan':
+          case '/api/dnstt/scan':
             return http.Response(
               jsonEncode(<String, dynamic>{
                 'ok': true,
-                'best_endpoint': '162.159.192.1:2408',
-                'best_latency_ms': 48,
+                'best_resolver': '8.8.8.8:53',
+                'best_transport': 'udp',
+                'best_latency_ms': 42,
                 'results': <Map<String, dynamic>>[
                   <String, dynamic>{
-                    'endpoint': '162.159.192.1:2408',
-                    'latency_ms': 48,
+                    'resolver': '8.8.8.8:53',
+                    'transport': 'udp',
+                    'label': 'Google DNS',
+                    'latency_ms': 42,
                     'ok': true,
                   },
                 ],
               }),
               200,
             );
-          case '/api/worker/parse':
+          case '/api/dnstt/parse':
             return http.Response(
               jsonEncode(<String, dynamic>{
-                'address': '104.16.132.229',
-                'port': 443,
-                'host': 'my-worker.workers.dev',
-                'uuid': '11111111-2222-3333-4444-555555555555',
-                'path': '/?ed=2048',
-                'fragment': 'sni',
-                'fingerprint': 'chrome',
+                'domain': 't.example.com',
+                'pubkey': samplePubkey,
+                'transport': 'doh',
+                'resolver': 'https://dns.google/dns-query',
+                'mtu': 1232,
               }),
               200,
             );
-          case '/api/worker/test':
+          case '/api/dnstt/test':
             return http.Response(
               jsonEncode(<String, dynamic>{
                 'ok': true,
-                'ms': 112,
-                'ip': '198.51.100.20',
-                'colo': 'FRA',
-                'colo_city': 'Frankfurt',
-                'country': 'DE',
+                'ms': 88,
+                'resolver': 'https://dns.google/dns-query',
+                'transport': 'doh',
               }),
               200,
             );
@@ -577,10 +578,9 @@ void main() {
               jsonEncode(<String, dynamic>{
                 'state': <String, dynamic>{'phase': 'running'},
                 'selection': 'fastest',
-                'connection_mode': 'warp',
-                'active_backend': 'warp',
-                'warp_endpoint': '162.159.192.1:2408',
-                'worker_configured': true,
+                'connection_mode': 'dnstt',
+                'active_backend': 'dnstt',
+                'dnstt_configured': true,
               }),
               200,
             );
@@ -590,17 +590,13 @@ void main() {
                 jsonEncode(<String, dynamic>{
                   'config': <String, dynamic>{
                     'network': <String, dynamic>{
-                      'connection_mode': 'worker',
-                      'warp_endpoint': '162.159.192.1:2408',
-                      'warp_noise': true,
-                      'worker': <String, dynamic>{
-                        'address': '104.16.132.229',
-                        'port': 443,
-                        'host': 'my-worker.workers.dev',
-                        'uuid': '11111111-2222-3333-4444-555555555555',
-                        'path': '/?ed=2048',
-                        'fragment': 'record',
-                        'fingerprint': 'firefox',
+                      'connection_mode': 'dnstt',
+                      'dnstt': <String, dynamic>{
+                        'domain': 't.example.com',
+                        'pubkey': samplePubkey,
+                        'transport': 'udp',
+                        'resolver': '8.8.8.8:53',
+                        'mtu': 1232,
                       },
                     },
                   },
@@ -617,53 +613,50 @@ void main() {
 
       final api = AmirvpnApiClient(localToken: 'tok', httpClient: mockClient);
 
-      final mode = await api.setBackendMode('warp');
-      expect(mode, 'warp');
+      final mode = await api.setBackendMode('dnstt');
+      expect(mode, 'dnstt');
 
       final status = await api.getStatus();
-      expect(status.connectionMode, 'warp');
-      expect(status.activeBackend, 'warp');
-      expect(status.warpEndpoint, '162.159.192.1:2408');
-      expect(status.workerConfigured, isTrue);
+      expect(status.connectionMode, 'dnstt');
+      expect(status.activeBackend, 'dnstt');
+      expect(status.dnsttConfigured, isTrue);
       expect(status.requiresFirefoxAccount, isFalse);
 
-      final scan = await api.scanWarpEndpoints();
+      final scan = await api.scanDnsttResolvers(domain: 't.example.com');
       expect(scan.ok, isTrue);
-      expect(scan.bestEndpoint, '162.159.192.1:2408');
-      expect(scan.bestLatencyMs, 48);
+      expect(scan.bestResolver, '8.8.8.8:53');
+      expect(scan.bestTransport, 'udp');
+      expect(scan.bestLatencyMs, 42);
 
-      final parsed = await api.parseWorkerUri(
-        'vless://11111111-2222-3333-4444-555555555555@104.16.132.229:443?host=my-worker.workers.dev',
+      final parsed = await api.parseDnsttUri(
+        'dnstt://$samplePubkey@t.example.com?transport=doh&resolver=https://dns.google/dns-query',
       );
-      expect(parsed.host, 'my-worker.workers.dev');
+      expect(parsed.domain, 't.example.com');
+      expect(parsed.transport, 'doh');
       expect(parsed.isConfigured, isTrue);
-      expect(parsed.maskedUuid, '1111••••••5555');
-      expect(
-        parsed.toString(),
-        isNot(contains('11111111-2222-3333-4444-555555555555')),
-      );
+      expect(parsed.maskedPubkey, '012345••••••cdef');
+      expect(parsed.toString(), isNot(contains(samplePubkey)));
 
-      final workerTest = await api.testWorker(config: parsed);
-      expect(workerTest.ok, isTrue);
-      expect(workerTest.ms, 112);
-      expect(workerTest.colo, 'FRA');
+      final dnsttTest = await api.testDnstt(config: parsed);
+      expect(dnsttTest.ok, isTrue);
+      expect(dnsttTest.ms, 88);
+      expect(dnsttTest.transport, 'doh');
 
       final settings = await api.getSettings();
-      expect(settings.connectionMode, 'worker');
-      expect(settings.warpNoise, isTrue);
-      expect(settings.worker.fragment, 'record');
-      expect(settings.worker.fingerprint, 'firefox');
+      expect(settings.connectionMode, 'dnstt');
+      expect(settings.dnstt.domain, 't.example.com');
+      expect(settings.dnstt.resolver, '8.8.8.8:53');
 
       await api.saveSettings(
         settings.copyWith(
-          worker: settings.worker.copyWith(fragment: 'first-byte'),
+          dnstt: settings.dnstt.copyWith(transport: 'dot'),
         ),
       );
       final net = (savedPayload?['config']
           as Map<String, dynamic>?)?['network'] as Map<String, dynamic>?;
       expect(
-        (net?['worker'] as Map<String, dynamic>?)?['fragment'],
-        'first-byte',
+        (net?['dnstt'] as Map<String, dynamic>?)?['transport'],
+        'dot',
       );
 
       expect(
@@ -671,15 +664,89 @@ void main() {
         containsAll(<String>[
           'POST /api/mode',
           'GET /api/status',
-          'POST /api/warp/scan',
-          'POST /api/worker/parse',
-          'POST /api/worker/test',
+          'POST /api/dnstt/scan',
+          'POST /api/dnstt/parse',
+          'POST /api/dnstt/test',
           'GET /api/settings',
           'PUT /api/settings',
         ]),
       );
 
       api.dispose();
+    });
+
+    test('selects fastest and triggers background ping on initialize',
+        () async {
+      final recorded = <String>[];
+      var selection = '';
+
+      final mockClient = MockClient((http.Request request) async {
+        recorded.add('${request.method} ${request.url.path}');
+        switch (request.url.path) {
+          case '/api/status':
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'state': <String, dynamic>{'phase': 'off'},
+                'selection': selection,
+                'connection_mode': 'fastly',
+              }),
+              200,
+            );
+          case '/api/location':
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            selection = (body['country'] as String?) ?? '';
+            return http.Response('{"saved":true}', 200);
+          case '/api/locations':
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'locations': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'code': 'DE',
+                    'name': 'Germany',
+                    'city': 'Frankfurt',
+                  },
+                ],
+              }),
+              200,
+            );
+          case '/api/locations/ping':
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'locations': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'code': 'DE',
+                    'ping_ms': 61,
+                    'error': '',
+                  },
+                ],
+              }),
+              200,
+            );
+          case '/api/accounts':
+            return http.Response('{"accounts":[]}', 200);
+          case '/api/settings':
+            return http.Response('{"config":{}}', 200);
+          default:
+            return http.Response('{}', 200);
+        }
+      });
+
+      final controller = VpnController(
+        apiClient: AmirvpnApiClient(localToken: 'tok', httpClient: mockClient),
+        enablePolling: true,
+        enableUpdateCheck: false,
+      );
+
+      await controller.initialize();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(selection, 'fastest');
+      expect(controller.status.selection, 'fastest');
+      expect(recorded, contains('POST /api/location'));
+      expect(recorded, contains('POST /api/locations/ping'));
+      expect(controller.locations.single.latencyMs, 61);
+
+      controller.dispose();
     });
   });
 

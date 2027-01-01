@@ -368,6 +368,8 @@ type Network struct {
 	WarpNoiseMax   int  `json:"warp_noise_max,omitempty"`
 	// Worker configures the Cloudflare Worker/Pages VLESS+WebSocket+Fragment mode.
 	Worker                WorkerConfig `json:"worker,omitempty"`
+	// DNSTT configures the emergency DNS tunnel mode (UDP/DoH/DoT + Noise_NK).
+	DNSTT                 DNSTTConfig  `json:"dnstt,omitempty"`
 	WarpAlways            bool         `json:"warp_always,omitempty"`
 	UpstreamProxyEnabled  bool         `json:"upstream_proxy_enabled"`
 	UpstreamProxyType     string       `json:"upstream_proxy_type,omitempty"`
@@ -380,6 +382,7 @@ type Network struct {
 const (
 	ModeAuto   = "auto"
 	ModeFastly = "fastly"
+	ModeDNSTT  = "dnstt"
 	ModeWarp   = "warp"
 	ModeWorker = "worker"
 )
@@ -389,6 +392,8 @@ func (n Network) EffectiveConnectionMode() string {
 	switch strings.ToLower(strings.TrimSpace(n.ConnectionMode)) {
 	case ModeFastly:
 		return ModeFastly
+	case ModeDNSTT:
+		return ModeDNSTT
 	case ModeWarp:
 		return ModeWarp
 	case ModeWorker:
@@ -396,6 +401,20 @@ func (n Network) EffectiveConnectionMode() string {
 	default:
 		return ModeAuto
 	}
+}
+
+// DNSTTConfig holds settings for the emergency DNS tunnel mode.
+type DNSTTConfig struct {
+	Domain    string `json:"domain,omitempty"`
+	PubKey    string `json:"pubkey,omitempty"`
+	Transport string `json:"transport,omitempty"`
+	Resolver  string `json:"resolver,omitempty"`
+	MTU       int    `json:"mtu,omitempty"`
+}
+
+// Configured reports whether the minimum DNSTT fields (domain and pubkey) are set.
+func (d DNSTTConfig) Configured() bool {
+	return strings.TrimSpace(d.Domain) != "" && strings.TrimSpace(d.PubKey) != ""
 }
 
 // WorkerConfig holds settings for the Cloudflare Worker/Pages VLESS+WS+Fragment tunnel.

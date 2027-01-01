@@ -252,10 +252,9 @@ class VpnStatus {
     this.tun = const TunInfo(),
     this.systemProxy = 'clear',
     this.systemProxySupported = false,
-    this.connectionMode = 'auto',
+    this.connectionMode = 'fastly',
     this.activeBackend = '',
-    this.warpEndpoint = '',
-    this.workerConfigured = false,
+    this.dnsttConfigured = false,
   });
 
   final String state;
@@ -278,17 +277,15 @@ class VpnStatus {
   final bool systemProxySupported;
   final String connectionMode;
   final String activeBackend;
-  final String warpEndpoint;
-  final bool workerConfigured;
+  final bool dnsttConfigured;
 
   bool get tunActive => tun.isOn;
   bool get isConnected => state == 'running' || state == 'connected';
   bool get isConnecting =>
       connectPending || state == 'starting' || state == 'connecting';
 
-  /// Only explicit Fastly mode requires a Firefox account.
-  /// Direct WARP and Cloudflare Worker modes work without any account.
-  bool get requiresFirefoxAccount => connectionMode == 'fastly';
+  /// Mozilla/Fastly mode requires a Firefox account; DNSTT emergency tunnel does not.
+  bool get requiresFirefoxAccount => connectionMode != 'dnstt';
 
   /// Parses Go core `GET /api/status` (`StatusView`) safely whether `state` is
   /// a Map (`{"phase": "running", "code": "...", "message": "..."}`) or a String.
@@ -336,213 +333,190 @@ class VpnStatus {
       systemProxy: _asString(json['system_proxy'], 'clear'),
       systemProxySupported: _asBool(json['system_proxy_supported']),
       connectionMode: normalizeConnectionMode(
-        _asString(json['connection_mode'], 'auto'),
+        _asString(json['connection_mode'], 'fastly'),
       ),
       activeBackend: _asString(json['active_backend']).toLowerCase(),
-      warpEndpoint: _asString(json['warp_endpoint']),
-      workerConfigured: _asBool(json['worker_configured']),
+      dnsttConfigured: _asBool(json['dnstt_configured']),
     );
   }
 }
 
 String normalizeConnectionMode(String value) {
   switch (value.trim().toLowerCase()) {
-    case 'fastly':
-      return 'fastly';
-    case 'warp':
-      return 'warp';
-    case 'worker':
-      return 'worker';
-    default:
+    case 'dnstt':
+      return 'dnstt';
+    case 'auto':
       return 'auto';
+    default:
+      return 'fastly';
   }
 }
 
-class WorkerConfigModel {
-  const WorkerConfigModel({
-    this.address = '',
-    this.port = 443,
-    this.host = '',
-    this.uuid = '',
-    this.path = '/?ed=2048',
-    this.fragment = 'sni',
-    this.fingerprint = 'chrome',
+class DnsttConfigModel {
+  const DnsttConfigModel({
+    this.domain = '',
+    this.pubkey = '',
+    this.transport = 'udp',
+    this.resolver = '',
+    this.mtu = 1232,
   });
 
-  final String address;
-  final int port;
-  final String host;
-  final String uuid;
-  final String path;
-  final String fragment;
-  final String fingerprint;
+  final String domain;
+  final String pubkey;
+  final String transport;
+  final String resolver;
+  final int mtu;
 
   bool get isConfigured =>
-      (host.trim().isNotEmpty || address.trim().isNotEmpty) &&
-      uuid.trim().isNotEmpty;
+      domain.trim().isNotEmpty && pubkey.trim().isNotEmpty;
 
-  /// Masks UUID so secrets are never shown in plain text or logs.
-  String get maskedUuid {
-    final trimmed = uuid.trim();
+  /// Masks public key so sensitive key material is never printed in plain text.
+  String get maskedPubkey {
+    final trimmed = pubkey.trim();
     if (trimmed.isEmpty) return '';
-    if (trimmed.length <= 8) return '••••••••';
-    return '${trimmed.substring(0, 4)}••••••${trimmed.substring(trimmed.length - 4)}';
+    if (trimmed.length <= 10) return '••••••••';
+    return '${trimmed.substring(0, 6)}••••••${trimmed.substring(trimmed.length - 4)}';
   }
 
-  WorkerConfigModel copyWith({
-    String? address,
-    int? port,
-    String? host,
-    String? uuid,
-    String? path,
-    String? fragment,
-    String? fingerprint,
+  DnsttConfigModel copyWith({
+    String? domain,
+    String? pubkey,
+    String? transport,
+    String? resolver,
+    int? mtu,
   }) {
-    return WorkerConfigModel(
-      address: address ?? this.address,
-      port: port ?? this.port,
-      host: host ?? this.host,
-      uuid: uuid ?? this.uuid,
-      path: path ?? this.path,
-      fragment: fragment ?? this.fragment,
-      fingerprint: fingerprint ?? this.fingerprint,
+    return DnsttConfigModel(
+      domain: domain ?? this.domain,
+      pubkey: pubkey ?? this.pubkey,
+      transport: transport ?? this.transport,
+      resolver: resolver ?? this.resolver,
+      mtu: mtu ?? this.mtu,
     );
   }
 
-  static String normalizeFragment(String value) {
+  static String normalizeTransport(String value) {
     switch (value.trim().toLowerCase()) {
-      case 'sni':
-      case 'record':
-      case 'first-byte':
-      case 'off':
-        return value.trim().toLowerCase();
+      case 'doh':
+        return 'doh';
+      case 'dot':
+        return 'dot';
       default:
-        return 'sni';
+        return 'udp';
     }
   }
 
-  static String normalizeFingerprint(String value) {
-    switch (value.trim().toLowerCase()) {
-      case 'chrome':
-      case 'firefox':
-      case 'random':
-      case 'go':
-        return value.trim().toLowerCase();
-      default:
-        return 'chrome';
-    }
-  }
-
-  factory WorkerConfigModel.fromJson(Map<String, dynamic> json) {
-    final parsedPort = _asInt(json['port'], 443);
-    final rawPath = _asString(json['path']).trim();
-    return WorkerConfigModel(
-      address: _asString(json['address']).trim(),
-      port: parsedPort > 0 && parsedPort <= 65535 ? parsedPort : 443,
-      host: _asString(json['host']).trim(),
-      uuid: _asString(json['uuid']).trim(),
-      path: rawPath.isNotEmpty ? rawPath : '/?ed=2048',
-      fragment: normalizeFragment(_asString(json['fragment'], 'sni')),
-      fingerprint: normalizeFingerprint(_asString(json['fingerprint'], 'chrome')),
+  factory DnsttConfigModel.fromJson(Map<String, dynamic> json) {
+    final parsedMtu = _asInt(json['mtu'], 1232);
+    return DnsttConfigModel(
+      domain: _asString(json['domain']).trim(),
+      pubkey: _asString(json['pubkey']).trim(),
+      transport: normalizeTransport(_asString(json['transport'], 'udp')),
+      resolver: _asString(json['resolver']).trim(),
+      mtu: parsedMtu > 0 ? parsedMtu : 1232,
     );
   }
 
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
-      'address': address.trim(),
-      'port': port > 0 && port <= 65535 ? port : 443,
-      'host': host.trim(),
-      'uuid': uuid.trim(),
-      'path': path.trim().isNotEmpty ? path.trim() : '/?ed=2048',
-      'fragment': normalizeFragment(fragment),
-      'fingerprint': normalizeFingerprint(fingerprint),
+      'domain': domain.trim(),
+      'pubkey': pubkey.trim(),
+      'transport': normalizeTransport(transport),
+      'resolver': resolver.trim(),
+      'mtu': mtu > 0 ? mtu : 1232,
     };
   }
 
   @override
   String toString() =>
-      'WorkerConfigModel(host: $host, address: $address, port: $port, '
-      'fragment: $fragment, fingerprint: $fingerprint, configured: $isConfigured)';
+      'DnsttConfigModel(domain: $domain, transport: $transport, '
+      'resolver: $resolver, mtu: $mtu, configured: $isConfigured)';
 }
 
-class WarpScanEndpointResult {
-  const WarpScanEndpointResult({
-    required this.endpoint,
+class DnsttScanResolverResult {
+  const DnsttScanResolverResult({
+    required this.resolver,
+    required this.transport,
     required this.latencyMs,
     required this.ok,
+    this.label = '',
     this.error = '',
   });
 
-  final String endpoint;
+  final String resolver;
+  final String transport;
   final int latencyMs;
   final bool ok;
+  final String label;
   final String error;
 
-  factory WarpScanEndpointResult.fromJson(Map<String, dynamic> json) {
-    return WarpScanEndpointResult(
-      endpoint: _asString(json['endpoint']),
+  factory DnsttScanResolverResult.fromJson(Map<String, dynamic> json) {
+    return DnsttScanResolverResult(
+      resolver: _asString(json['resolver']),
+      transport: DnsttConfigModel.normalizeTransport(
+        _asString(json['transport'], 'udp'),
+      ),
       latencyMs: _asInt(json['latency_ms']),
       ok: _asBool(json['ok']),
+      label: _asString(json['label']),
       error: _asString(json['error']),
     );
   }
 }
 
-class WarpScanResult {
-  const WarpScanResult({
+class DnsttScanResult {
+  const DnsttScanResult({
     required this.ok,
-    this.bestEndpoint = '',
+    this.bestResolver = '',
+    this.bestTransport = 'udp',
     this.bestLatencyMs = 0,
-    this.results = const <WarpScanEndpointResult>[],
+    this.results = const <DnsttScanResolverResult>[],
   });
 
   final bool ok;
-  final String bestEndpoint;
+  final String bestResolver;
+  final String bestTransport;
   final int bestLatencyMs;
-  final List<WarpScanEndpointResult> results;
+  final List<DnsttScanResolverResult> results;
 
-  factory WarpScanResult.fromJson(Map<String, dynamic> json) {
+  factory DnsttScanResult.fromJson(Map<String, dynamic> json) {
     final rawResults = _asList(json['results'])
         .map(_asMap)
         .whereType<Map<String, dynamic>>()
-        .map(WarpScanEndpointResult.fromJson)
+        .map(DnsttScanResolverResult.fromJson)
         .toList();
-    return WarpScanResult(
+    return DnsttScanResult(
       ok: _asBool(json['ok']),
-      bestEndpoint: _asString(json['best_endpoint']),
+      bestResolver: _asString(json['best_resolver']),
+      bestTransport: DnsttConfigModel.normalizeTransport(
+        _asString(json['best_transport'], 'udp'),
+      ),
       bestLatencyMs: _asInt(json['best_latency_ms']),
       results: rawResults,
     );
   }
 }
 
-class WorkerTestResult {
-  const WorkerTestResult({
+class DnsttTestResult {
+  const DnsttTestResult({
     required this.ok,
     this.ms = 0,
-    this.ip = '',
-    this.colo = '',
-    this.coloCity = '',
-    this.country = '',
+    this.resolver = '',
+    this.transport = '',
     this.error = '',
   });
 
   final bool ok;
   final int ms;
-  final String ip;
-  final String colo;
-  final String coloCity;
-  final String country;
+  final String resolver;
+  final String transport;
   final String error;
 
-  factory WorkerTestResult.fromJson(Map<String, dynamic> json) {
-    return WorkerTestResult(
+  factory DnsttTestResult.fromJson(Map<String, dynamic> json) {
+    return DnsttTestResult(
       ok: _asBool(json['ok']),
       ms: _asInt(json['ms']),
-      ip: _asString(json['ip']),
-      colo: _asString(json['colo']),
-      coloCity: _asString(json['colo_city']),
-      country: _asString(json['country']),
+      resolver: _asString(json['resolver']),
+      transport: _asString(json['transport']),
       error: _asString(json['error']),
     );
   }
@@ -645,10 +619,8 @@ class CoreSettingsModel {
     this.bypassIran = false,
     this.customBypassDomains = const <String>[],
     this.bypassApps = const <String>[],
-    this.connectionMode = 'auto',
-    this.warpEndpoint = '',
-    this.warpNoise = true,
-    this.worker = const WorkerConfigModel(),
+    this.connectionMode = 'fastly',
+    this.dnstt = const DnsttConfigModel(),
     this.rawConfig = const <String, dynamic>{},
   });
 
@@ -658,9 +630,7 @@ class CoreSettingsModel {
   final List<String> customBypassDomains;
   final List<String> bypassApps;
   final String connectionMode;
-  final String warpEndpoint;
-  final bool warpNoise;
-  final WorkerConfigModel worker;
+  final DnsttConfigModel dnstt;
   final Map<String, dynamic> rawConfig;
 
   CoreSettingsModel copyWith({
@@ -670,9 +640,7 @@ class CoreSettingsModel {
     List<String>? customBypassDomains,
     List<String>? bypassApps,
     String? connectionMode,
-    String? warpEndpoint,
-    bool? warpNoise,
-    WorkerConfigModel? worker,
+    DnsttConfigModel? dnstt,
   }) {
     return CoreSettingsModel(
       transport: transport ?? this.transport,
@@ -681,9 +649,7 @@ class CoreSettingsModel {
       customBypassDomains: customBypassDomains ?? this.customBypassDomains,
       bypassApps: bypassApps ?? this.bypassApps,
       connectionMode: connectionMode ?? this.connectionMode,
-      warpEndpoint: warpEndpoint ?? this.warpEndpoint,
-      warpNoise: warpNoise ?? this.warpNoise,
-      worker: worker ?? this.worker,
+      dnstt: dnstt ?? this.dnstt,
       rawConfig: rawConfig,
     );
   }
@@ -697,7 +663,7 @@ class CoreSettingsModel {
     final dnsMap = _asMap(configMap['dns']);
     final routingMap = _asMap(configMap['routing']);
     final networkMap = _asMap(configMap['network']);
-    final workerMap = _asMap(networkMap?['worker']);
+    final dnsttMap = _asMap(networkMap?['dnstt']);
 
     final firstServer = _asList(dnsMap?['servers'])
         .map((Object? e) => _asString(e).trim())
@@ -727,12 +693,6 @@ class CoreSettingsModel {
     final rawApps = _asList(routingMap?['bypass_apps']);
 
     final parsedTransport = _asString(proxyMap?['transport'], 'h2');
-    final hasExplicitNoise = networkMap != null &&
-        (networkMap.containsKey('warp_noise') ||
-            networkMap.containsKey('warp_noise_count'));
-    final warpNoise = hasExplicitNoise
-        ? _asBool(networkMap['warp_noise'], true)
-        : true;
 
     return CoreSettingsModel(
       transport: _normalizeTransport(parsedTransport),
@@ -747,13 +707,11 @@ class CoreSettingsModel {
           .where((String e) => e.isNotEmpty)
           .toList(),
       connectionMode: normalizeConnectionMode(
-        _asString(networkMap?['connection_mode'], 'auto'),
+        _asString(networkMap?['connection_mode'], 'fastly'),
       ),
-      warpEndpoint: _asString(networkMap?['warp_endpoint']).trim(),
-      warpNoise: warpNoise,
-      worker: workerMap != null
-          ? WorkerConfigModel.fromJson(workerMap)
-          : const WorkerConfigModel(),
+      dnstt: dnsttMap != null
+          ? DnsttConfigModel.fromJson(dnsttMap)
+          : const DnsttConfigModel(),
       rawConfig: Map<String, dynamic>.from(configMap),
     );
   }
@@ -804,9 +762,7 @@ class CoreSettingsModel {
       _asMap(merged['network']) ?? <String, dynamic>{},
     );
     networkMap['connection_mode'] = normalizeConnectionMode(connectionMode);
-    networkMap['warp_endpoint'] = warpEndpoint.trim();
-    networkMap['warp_noise'] = warpNoise;
-    networkMap['worker'] = worker.toJson();
+    networkMap['dnstt'] = dnstt.toJson();
     merged['network'] = networkMap;
 
     return <String, dynamic>{'config': merged};

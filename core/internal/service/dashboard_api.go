@@ -141,6 +141,8 @@ type StatusView struct {
 	// WorkerConfigured reports whether Cloudflare Worker/Pages VLESS settings are ready
 	// without exposing the UUID.
 	WorkerConfigured bool `json:"worker_configured,omitempty"`
+	// DNSTTConfigured reports whether emergency DNS tunnel settings are ready.
+	DNSTTConfigured bool `json:"dnstt_configured,omitempty"`
 	SelectionName string               `json:"selection_name,omitempty"`
 	Pass          *proxy.RuntimeStatus `json:"pass,omitempty"`
 	ActiveAccount *AccountView         `json:"active_account,omitempty"`
@@ -237,6 +239,7 @@ func (d *Daemon) StatusView() (StatusView, error) {
 		view.WarpEndpoint = getLastWarpEndpoint()
 	}
 	view.WorkerConfigured = cfg.Network.Worker.Configured()
+	view.DNSTTConfigured = cfg.Network.DNSTT.Configured()
 	if code := strings.ToUpper(cfg.Proxy.Country); len(code) == 2 {
 		view.SelectionName = d.countryNameLocked(code)
 	}
@@ -1035,7 +1038,13 @@ func (d *Daemon) SetLocation(country string) error {
 	if cfg.Proxy != prev.Proxy {
 		d.mu.Lock()
 		d.connectFailure = ""
+		wasOn := !d.off
 		d.mu.Unlock()
+		if wasOn {
+			// Immediately warm up the restarted engine so the first browser
+			// request does not stall waiting for a cold wake.
+			d.Connect()
+		}
 	}
 	return nil
 }

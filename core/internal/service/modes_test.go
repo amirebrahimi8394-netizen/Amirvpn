@@ -19,6 +19,10 @@ func TestNeedsFirefoxAccountByMode(t *testing.T) {
 	if needsFirefoxAccount(cfg) {
 		t.Fatal("worker mode must not require Firefox account")
 	}
+	cfg.Network.ConnectionMode = config.ModeDNSTT
+	if needsFirefoxAccount(cfg) {
+		t.Fatal("dnstt mode must not require Firefox account")
+	}
 	cfg.Network.ConnectionMode = config.ModeFastly
 	if !needsFirefoxAccount(cfg) {
 		t.Fatal("fastly mode must require Firefox account")

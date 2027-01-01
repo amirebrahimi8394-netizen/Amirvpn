@@ -1,7 +1,7 @@
 name: amirvpn
 description: "Amirvpn — Cross-platform minimal Emerald Green VPN client for Windows, Android, and Linux."
 publish_to: 'none'
-version: 0.3.2+5
+version: 0.4.0+6
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

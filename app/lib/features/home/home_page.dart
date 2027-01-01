@@ -39,13 +39,14 @@ class HomePage extends StatelessWidget {
                 ? l10n.statusError
                 : l10n.statusDisconnected;
 
-    final serverLabel = status.proxy?.countryName.isNotEmpty == true
-        ? '${status.proxy!.countryName}${status.proxy!.cityName.isNotEmpty ? ' · ${status.proxy!.cityName}' : ''}'
-        : status.selectionName.isNotEmpty
-            ? status.selectionName
-            : status.selection == 'fastest'
-                ? l10n.autoBestServer
-                : l10n.recommendedServer;
+    final isDnsttMode = status.connectionMode == 'dnstt';
+    final serverLabel = isDnsttMode
+        ? l10n.backendModeDnstt
+        : status.proxy?.countryName.isNotEmpty == true
+            ? '${status.proxy!.countryName}${status.proxy!.cityName.isNotEmpty ? ' · ${status.proxy!.cityName}' : ''}'
+            : status.selectionName.isNotEmpty
+                ? status.selectionName
+                : l10n.autoBestServer;
 
     final activeAccount = status.activeAccount;
 
@@ -200,17 +201,21 @@ class HomePage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 20),
-              _BackendModeCard(
-                controller: controller,
-                status: status,
-                onOpenSettings: onOpenSettings,
-              ),
-              const SizedBox(height: 16),
+              if (isDnsttMode) ...<Widget>[
+                _DnsttActiveBanner(
+                  controller: controller,
+                  status: status,
+                  onOpenSettings: onOpenSettings,
+                ),
+                const SizedBox(height: 16),
+              ],
               _ActiveServerCard(
                 controller: controller,
                 status: status,
                 serverLabel: serverLabel,
-                onOpenServers: onOpenServers,
+                onOpenServers: isDnsttMode && onOpenSettings != null
+                    ? onOpenSettings!
+                    : onOpenServers,
               ),
               if (controller.bridge.isDesktop ||
                   status.systemProxySupported ||
@@ -685,8 +690,8 @@ class _ShockwaveBurstPainter extends CustomPainter {
       oldDelegate.progress != progress || oldDelegate.color != color;
 }
 
-class _BackendModeCard extends StatelessWidget {
-  const _BackendModeCard({
+class _DnsttActiveBanner extends StatelessWidget {
+  const _DnsttActiveBanner({
     required this.controller,
     required this.status,
     this.onOpenSettings,
@@ -696,365 +701,58 @@ class _BackendModeCard extends StatelessWidget {
   final VpnStatus status;
   final VoidCallback? onOpenSettings;
 
-  String _backendLabel(AppLocalizations l10n, String backend) {
-    switch (backend) {
-      case 'fastly':
-        return l10n.backendModeFastly;
-      case 'warp':
-        return l10n.backendModeWarp;
-      case 'worker':
-        return l10n.backendModeWorker;
-      default:
-        return l10n.backendModeAuto;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final currentMode = status.connectionMode;
-    final activeBackend = status.activeBackend;
-    final isWarpMode = currentMode == 'warp' ||
-        (currentMode == 'auto' && activeBackend == 'warp');
-    final isWorkerMode = currentMode == 'worker' ||
-        (currentMode == 'auto' && activeBackend == 'worker');
-    final workerReady =
-        status.workerConfigured || controller.settings.worker.isConfigured;
-    final warpEndpoint = status.warpEndpoint.isNotEmpty
-        ? status.warpEndpoint
-        : (controller.lastWarpScan?.bestEndpoint ?? '');
-
-    final modes = <({String id, String label, IconData icon})>[
-      (
-        id: 'auto',
-        label: l10n.backendModeAuto,
-        icon: Icons.auto_awesome_rounded,
-      ),
-      (
-        id: 'fastly',
-        label: l10n.backendModeFastly,
-        icon: Icons.public_rounded,
-      ),
-      (
-        id: 'warp',
-        label: l10n.backendModeWarp,
-        icon: Icons.bolt_rounded,
-      ),
-      (
-        id: 'worker',
-        label: l10n.backendModeWorker,
-        icon: Icons.shield_rounded,
-      ),
-    ];
+    final dnsttReady =
+        status.dnsttConfigured || controller.settings.dnstt.isConfigured;
 
     return SurfaceCard(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Icon(
-                Icons.route_rounded,
-                color: isDark ? AppTheme.cyanNeon : AppTheme.emeraldDark,
-                size: 20,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  l10n.backendModeSection,
+          Icon(
+            Icons.dns_rounded,
+            color: isDark ? AppTheme.cyanNeon : AppTheme.emeraldDark,
+            size: 20,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  l10n.backendModeDnstt,
                   style: Theme.of(context)
                       .textTheme
                       .titleSmall
                       ?.copyWith(fontWeight: FontWeight.w700),
                 ),
-              ),
-              if (activeBackend.isNotEmpty)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    color: (isDark
-                            ? AppTheme.cyanAccent
-                            : AppTheme.emeraldPrimary)
-                        .withAlpha(36),
-                    border: Border.all(
-                      color: (isDark
-                              ? AppTheme.cyanNeon
-                              : AppTheme.emeraldDark)
-                          .withAlpha(110),
-                    ),
-                  ),
-                  child: Text(
-                    '${l10n.activeBackendLabel}: ${_backendLabel(l10n, activeBackend)}',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: isDark
-                              ? AppTheme.cyanNeon
-                              : AppTheme.emeraldDeep,
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final item in modes)
-                _BackendModeChip(
-                  label: item.label,
-                  icon: item.icon,
-                  selected: currentMode == item.id,
-                  onTap: controller.busy
-                      ? null
-                      : () => controller.setBackendMode(item.id),
-                ),
-            ],
-          ),
-          if (isWarpMode) ...<Widget>[
-            const Divider(height: 22),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                if (warpEndpoint.isNotEmpty)
-                  Text(
-                    '${l10n.warpCurrentEndpointLabel}: $warpEndpoint',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: isDark
-                              ? AppTheme.emeraldLight
-                              : AppTheme.emeraldDeep,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                OutlinedButton.icon(
-                  onPressed: controller.scanningWarp || controller.busy
-                      ? null
-                      : () => controller.scanWarpEndpoints(),
-                  icon: controller.scanningWarp
-                      ? const SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.radar_rounded, size: 17),
-                  label: Text(
-                    controller.scanningWarp
-                        ? l10n.warpScanningLabel
-                        : l10n.warpScanAction,
-                  ),
+                const SizedBox(height: 2),
+                Text(
+                  dnsttReady
+                      ? (controller.settings.dnstt.domain.isNotEmpty
+                          ? controller.settings.dnstt.domain
+                          : l10n.dnsttConfiguredBadge)
+                      : l10n.dnsttNotConfiguredBadge,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: dnsttReady
+                            ? scheme.onSurfaceVariant
+                            : AppTheme.warningAmber,
+                      ),
                 ),
               ],
             ),
-            if (controller.lastWarpScan != null) ...<Widget>[
-              const SizedBox(height: 8),
-              Text(
-                controller.lastWarpScan!.ok
-                    ? l10n.warpScanSuccess(
-                        controller.lastWarpScan!.bestEndpoint,
-                        controller.lastWarpScan!.bestLatencyMs,
-                      )
-                    : l10n.warpScanFailed,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: controller.lastWarpScan!.ok
-                          ? (isDark ? AppTheme.cyanNeon : AppTheme.emeraldDark)
-                          : scheme.error,
-                    ),
-              ),
-            ],
-            const SizedBox(height: 6),
-            Text(
-              l10n.noAccountNotRequiredHint,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          if (onOpenSettings != null)
+            TextButton.icon(
+              onPressed: onOpenSettings,
+              icon: const Icon(Icons.tune_rounded, size: 17),
+              label: Text(l10n.dnsttConfigureAction),
             ),
-          ],
-          if (isWorkerMode) ...<Widget>[
-            const Divider(height: 22),
-            Wrap(
-              spacing: 10,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    color: (workerReady
-                            ? AppTheme.emeraldPrimary
-                            : AppTheme.warningAmber)
-                        .withAlpha(36),
-                  ),
-                  child: Text(
-                    workerReady
-                        ? l10n.workerConfiguredBadge
-                        : l10n.workerNotConfiguredBadge,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: workerReady
-                              ? (isDark
-                                  ? AppTheme.emeraldLight
-                                  : AppTheme.emeraldDeep)
-                              : AppTheme.warningAmber,
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                ),
-                if (controller.settings.worker.host.isNotEmpty)
-                  Text(
-                    controller.settings.worker.host,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                OutlinedButton.icon(
-                  onPressed: controller.testingWorker || controller.busy
-                      ? null
-                      : () => controller.testWorker(),
-                  icon: controller.testingWorker
-                      ? const SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.network_check_rounded, size: 17),
-                  label: Text(
-                    controller.testingWorker
-                        ? l10n.workerTestingLabel
-                        : l10n.workerTestAction,
-                  ),
-                ),
-                if (onOpenSettings != null)
-                  TextButton.icon(
-                    onPressed: onOpenSettings,
-                    icon: const Icon(Icons.tune_rounded, size: 17),
-                    label: Text(l10n.workerConfigureAction),
-                  ),
-              ],
-            ),
-            if (controller.lastWorkerTest != null) ...<Widget>[
-              const SizedBox(height: 8),
-              Text(
-                controller.lastWorkerTest!.ok
-                    ? l10n.workerTestPassed(
-                        controller.lastWorkerTest!.ms,
-                        controller.lastWorkerTest!.colo.isNotEmpty
-                            ? controller.lastWorkerTest!.colo
-                            : 'CF',
-                      )
-                    : (controller.lastWorkerTest!.error.isNotEmpty
-                        ? controller.lastWorkerTest!.error
-                        : l10n.workerTestFailed),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: controller.lastWorkerTest!.ok
-                          ? (isDark ? AppTheme.cyanNeon : AppTheme.emeraldDark)
-                          : scheme.error,
-                    ),
-              ),
-            ],
-            const SizedBox(height: 6),
-            Text(
-              l10n.noAccountNotRequiredHint,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ],
         ],
-      ),
-    );
-  }
-}
-
-class _BackendModeChip extends StatelessWidget {
-  const _BackendModeChip({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final scheme = Theme.of(context).colorScheme;
-
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: selected
-                ? const LinearGradient(
-                    colors: <Color>[
-                      AppTheme.cyanAccent,
-                      AppTheme.emeraldDark,
-                    ],
-                  )
-                : null,
-            color: selected
-                ? null
-                : (isDark
-                    ? const Color(0xFF0A1426).withAlpha(185)
-                    : scheme.surfaceContainerHighest),
-            border: Border.all(
-              color: selected
-                  ? AppTheme.cyanNeon.withAlpha(190)
-                  : (isDark
-                      ? Colors.white.withAlpha(32)
-                      : scheme.outlineVariant),
-            ),
-            boxShadow: selected && isDark
-                ? <BoxShadow>[
-                    BoxShadow(
-                      color: AppTheme.cyanAccent.withAlpha(95),
-                      blurRadius: 12,
-                    ),
-                  ]
-                : const <BoxShadow>[],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(
-                icon,
-                size: 16,
-                color: selected ? Colors.white : scheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight:
-                          selected ? FontWeight.w700 : FontWeight.w500,
-                      color: selected ? Colors.white : scheme.onSurfaceVariant,
-                    ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

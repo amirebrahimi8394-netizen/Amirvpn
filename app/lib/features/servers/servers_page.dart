@@ -24,7 +24,10 @@ class ServersPage extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final selected = controller.status.selection;
-    final locations = controller.locations;
+    final isAutoFastest = selected.isEmpty || selected == 'fastest';
+    final locations = controller.locations
+        .where((loc) => loc.countryCode.toUpperCase() != 'REC')
+        .toList();
 
     return Column(
       children: <Widget>[
@@ -68,29 +71,14 @@ class ServersPage extends StatelessWidget {
               children: <Widget>[
                 SurfaceCard(
                   padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(
-                    children: <Widget>[
-                      ListTile(
-                        leading: Icon(Icons.bolt_rounded, color: scheme.primary),
-                        title: Text(l10n.autoBestServer),
-                        trailing: selected == 'fastest'
-                            ? Icon(Icons.check_circle_rounded,
-                                color: scheme.primary)
-                            : null,
-                        onTap: () => controller.selectLocation('fastest'),
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: Icon(Icons.auto_awesome_rounded,
-                            color: scheme.secondary),
-                        title: Text(l10n.recommendedServer),
-                        trailing: selected.isEmpty
-                            ? Icon(Icons.check_circle_rounded,
-                                color: scheme.primary)
-                            : null,
-                        onTap: () => controller.selectLocation(''),
-                      ),
-                    ],
+                  child: ListTile(
+                    leading: Icon(Icons.bolt_rounded, color: scheme.primary),
+                    title: Text(l10n.autoBestServer),
+                    trailing: isAutoFastest
+                        ? Icon(Icons.check_circle_rounded,
+                            color: scheme.primary)
+                        : null,
+                    onTap: () => controller.selectLocation('fastest'),
                   ),
                 ),
                 const SizedBox(height: 16),

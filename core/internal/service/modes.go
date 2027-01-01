@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/amirvpn/amirvpn/core/internal/config"
+	"github.com/amirvpn/amirvpn/core/internal/dnstt"
 	"github.com/amirvpn/amirvpn/core/internal/egress"
 	"github.com/amirvpn/amirvpn/core/internal/guardian"
 	"github.com/amirvpn/amirvpn/core/internal/logx"
@@ -42,7 +43,7 @@ func getLastWarpEndpoint() string {
 // completely free and do not require any account.
 func needsFirefoxAccount(cfg config.Config) bool {
 	switch cfg.Network.EffectiveConnectionMode() {
-	case config.ModeWarp, config.ModeWorker:
+	case config.ModeDNSTT, config.ModeWarp, config.ModeWorker:
 		return false
 	case config.ModeAuto:
 		if cfg.Network.Worker.Configured() {
@@ -54,10 +55,12 @@ func needsFirefoxAccount(cfg config.Config) bool {
 	}
 }
 
-// activeBackend returns the concrete backend ("fastly", "warp", or "worker")
-// that will carry traffic for cfg given whether Firefox accounts exist.
+// activeBackend returns the concrete backend ("fastly", "dnstt", "warp", or
+// "worker") that will carry traffic for cfg given whether Firefox accounts exist.
 func activeBackend(cfg config.Config, hasAccounts bool) string {
 	switch cfg.Network.EffectiveConnectionMode() {
+	case config.ModeDNSTT:
+		return config.ModeDNSTT
 	case config.ModeWorker:
 		return config.ModeWorker
 	case config.ModeWarp:
@@ -70,6 +73,9 @@ func activeBackend(cfg config.Config, hasAccounts bool) string {
 		}
 		if hasAccounts {
 			return config.ModeFastly
+		}
+		if cfg.Network.DNSTT.Configured() {
+			return config.ModeDNSTT
 		}
 		if cfg.Network.Worker.Configured() {
 			return config.ModeWorker
@@ -224,9 +230,9 @@ func (d *Daemon) connectWorker(_ context.Context, e *proxyEngine) (*proxy.Contro
 func (d *Daemon) SetConnectionMode(mode string) error {
 	mode = strings.ToLower(strings.TrimSpace(mode))
 	switch mode {
-	case config.ModeAuto, config.ModeFastly, config.ModeWarp, config.ModeWorker:
+	case config.ModeAuto, config.ModeFastly, config.ModeDNSTT, config.ModeWarp, config.ModeWorker:
 	default:
-		return fmt.Errorf("invalid connection mode %q (want auto, fastly, warp, or worker)", mode)
+		return fmt.Errorf("invalid connection mode %q (want auto, fastly, dnstt, warp, or worker)", mode)
 	}
 	cfg := d.config()
 	cfg.Network.ConnectionMode = mode
@@ -234,6 +240,142 @@ func (d *Daemon) SetConnectionMode(mode string) error {
 		return err
 	}
 	return nil
+}
+
+func dnsttConfigFromNetwork(c config.DNSTTConfig) dnstt.Config {
+	return dnstt.Config{
+		Domain:    c.Domain,
+		PubKey:    c.PubKey,
+		Transport: c.Transport,
+		Resolver:  c.Resolver,
+		MTU:       c.MTU,
+		Timeout:   connectTimeout,
+	}.Normalize()
+}
+
+// connectDNSTT establishes an emergency DNS tunnel session (DNSTT over UDP/DoH/DoT).
+func (d *Daemon) connectDNSTT(ctx context.Context, e *proxyEngine) (*proxy.Controller, error) {
+	n := d.config().Network
+	dCfg := dnsttConfigFromNetwork(n.DNSTT)
+	if err := dCfg.Validate(); err != nil {
+		return nil, fmt.Errorf("dnstt mode not configured: %w", err)
+	}
+	session, err := dnstt.Connect(ctx, dCfg)
+	if err != nil {
+		return nil, fmt.Errorf("dnstt connect: %w", err)
+	}
+	server := proxy.Candidate{
+		Addr:        dCfg.Domain,
+		CountryCode: "DNS",
+		CountryName: "DNS Tunnel (DNSTT)",
+		CityName:    strings.ToUpper(dCfg.Transport),
+	}
+	target, _ := url.Parse("https://dnstt.invalid:443")
+	cfg := e.upstream
+	cfg.CustomSession = session
+	cfg.ProxyURL, cfg.Server = target, server
+	cfg.Failover, cfg.Location, cfg.Fallback, cfg.Accounts, cfg.Auth = nil, nil, nil, nil, nil
+	cfg.Pass = &guardian.ProxyPassInfo{
+		RawToken:   "dnstt-tunnel",
+		Claims:     guardian.ProxyPassClaims{Exp: time.Now().AddDate(10, 0, 0).Unix()},
+		ReceivedAt: time.Now(),
+	}
+	controller, err := proxy.NewController(cfg)
+	if err != nil {
+		_ = session.Close()
+		return nil, err
+	}
+	e.connected = true
+	e.idle.mu.Lock()
+	e.selected, e.selectionSource = server, "dnstt"
+	e.idle.mu.Unlock()
+	logx.Info("connected through emergency DNS tunnel (DNSTT) domain=%s transport=%s resolver=%s",
+		dCfg.Domain, dCfg.Transport, dCfg.Resolver)
+	return controller, nil
+}
+
+type dnsttScanResponse struct {
+	OK            bool               `json:"ok"`
+	BestResolver  string             `json:"best_resolver,omitempty"`
+	BestTransport string             `json:"best_transport,omitempty"`
+	BestLatencyMS int64              `json:"best_latency_ms,omitempty"`
+	Results       []dnstt.ScanResult `json:"results"`
+}
+
+func (s *dashboardServer) handleDNSTTScan(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Domain string `json:"domain"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024)).Decode(&in)
+	}
+	domain := strings.TrimSpace(in.Domain)
+	if domain == "" {
+		domain = strings.TrimSpace(s.d.config().Network.DNSTT.Domain)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	results := dnstt.ScanResolvers(ctx, domain, nil, 4*time.Second)
+	resp := dnsttScanResponse{Results: results}
+	if best, ok := dnstt.BestResolver(results); ok {
+		resp.OK = true
+		resp.BestResolver = best.Resolver
+		resp.BestTransport = best.Transport
+		resp.BestLatencyMS = best.LatencyMS
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *dashboardServer) handleDNSTTParse(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		URI string `json:"uri"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	parsed, err := dnstt.ParseURI(in.URI)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, config.DNSTTConfig{
+		Domain:    parsed.Domain,
+		PubKey:    parsed.PubKey,
+		Transport: parsed.Transport,
+		Resolver:  parsed.Resolver,
+		MTU:       parsed.MTU,
+	})
+}
+
+func (s *dashboardServer) handleDNSTTTest(w http.ResponseWriter, r *http.Request) {
+	dCfg := dnsttConfigFromNetwork(s.d.config().Network.DNSTT)
+	if r.Body != nil {
+		var override config.DNSTTConfig
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024)).Decode(&override); err == nil {
+			if override.Configured() {
+				dCfg = dnsttConfigFromNetwork(override)
+			}
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+	ms, err := dnstt.ProbeServer(ctx, dCfg)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":        false,
+			"ms":        ms,
+			"resolver":  dCfg.Resolver,
+			"transport": dCfg.Transport,
+			"error":     err.Error(),
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"ms":        ms,
+		"resolver":  dCfg.Resolver,
+		"transport": dCfg.Transport,
+	})
 }
 
 func (s *dashboardServer) handleSetMode(w http.ResponseWriter, r *http.Request) {

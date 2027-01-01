@@ -26,11 +26,11 @@
 ### وضعیت و کنترل اتصال
 | متد و مسیر | بدنه درخواست | ساختار پاسخ واقعی Go |
 | :--- | :--- | :--- |
-| `GET /api/status` | — | `StatusView`: `{ state: { phase, code, message, updated_at }, proxy?: { listen, upstream, country_code, country_name, city_name, selection_source, transport, started_at, sleeping_since, wake_error, wake_error_code }, connection_mode: "auto"\|"fastly"\|"warp"\|"worker", active_backend: "fastly"\|"warp"\|"worker", warp_endpoint?, worker_configured?, selection, selection_name, active_account?, exit?: { ipv4, ipv6, country_code, country_name, city, network, probe_host, latency_ms }, traffic?, accounts: { total, enabled, ... }, switch_threshold_percent, tun_supported, tun?, system_proxy, dns, data_dir, version, can_exit }` |
-| `POST /api/mode` | `{ "mode": "auto" \| "fastly" \| "warp" \| "worker" }` | `{ "mode": "...", "saved": true }` (ذخیره در `network.connection_mode` و ریستارت خودکار هسته در صورت تغییر) |
-| `POST /api/warp/scan` | `{ "sample": 10 }` (اختیاری) | `{ ok, best_endpoint?, best_latency_ms?, results: [{ endpoint, latency_ms, ok, error? }] }` (اسکن سریع آی‌پی تمیز کلودفلر برای MASQUE/Noise) |
-| `POST /api/worker/parse` | `{ "uri": "vless://..." }` | `{ address, port, host, uuid, path, fragment, fingerprint }` (تجزیه و اعتبارسنجی لینک `vless://`) |
-| `POST /api/worker/test` | `{}` یا آبجکت `WorkerConfig` | `{ ok, ms, ip?, colo?, colo_city?, country?, error? }` (تست اتصال واقعی از طریق Worker VLESS+WS+uTLS+Fragment) |
+| `GET /api/status` | — | `StatusView`: `{ state: { phase, code, message, updated_at }, proxy?: { listen, upstream, country_code, country_name, city_name, selection_source, transport, started_at, sleeping_since, wake_error, wake_error_code }, connection_mode: "auto"\|"fastly"\|"dnstt", active_backend: "fastly"\|"dnstt", dnstt_configured?, selection, selection_name, active_account?, exit?: { ipv4, ipv6, country_code, country_name, city, network, probe_host, latency_ms }, traffic?, accounts: { total, enabled, ... }, switch_threshold_percent, tun_supported, tun?, system_proxy, dns, data_dir, version, can_exit }` |
+| `POST /api/mode` | `{ "mode": "auto" \| "fastly" \| "dnstt" }` | `{ "mode": "...", "saved": true }` (ذخیره در `network.connection_mode` و ریستارت خودکار هسته در صورت تغییر) |
+| `POST /api/dnstt/scan` | `{ "domain": "t.example.com" }` (اختیاری) | `{ ok, best_resolver?, best_transport?, best_latency_ms?, results: [{ resolver, transport, label?, latency_ms, ok, error? }] }` (اسکن موازی Resolverهای UDP/DoH/DoT برای تونل DNS اضطراری) |
+| `POST /api/dnstt/parse` | `{ "uri": "dnstt://<pubkey>@<domain>?transport=udp&resolver=8.8.8.8:53" }` | `{ domain, pubkey, transport, resolver, mtu }` (تجزیه و اعتبارسنجی کانفیگ یک‌خطی DNSTT) |
+| `POST /api/dnstt/test` | `{}` یا آبجکت `DNSTTConfig` | `{ ok, ms, resolver, transport, error? }` (تست واقعی دسترسی DNS و بسته اول Noise_NK به دامنه تونل) |
 | `POST /api/power` | `{ "on": true \| false, "auto": false }` | `{ "on": true \| false }` |
 | `POST /api/proxy/restart` | `{}` | `{ "restarted": true }` |
 | `POST /api/test` | `{}` | `proxy.ConnectionTestResult` |

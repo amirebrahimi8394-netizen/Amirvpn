@@ -133,21 +133,22 @@
   "checkingUpdateLabel": "Checking...",
   "downloadUpdateAction": "Update & Download",
   "backendModeSection": "Connection Mode",
-  "backendModeAuto": "Auto",
-  "backendModeFastly": "Mozilla / Fastly",
-  "backendModeWarp": "Direct WARP",
-  "backendModeWorker": "Anti-Censorship Worker",
-  "activeBackendLabel": "Active Engine",
-  "noAccountNotRequiredHint": "No Firefox account required in this mode.",
-  "warpSettingsSection": "Direct WARP (MASQUE + Noise)",
-  "warpEndpointLabel": "Clean WARP Endpoint (optional IP:port)",
-  "warpCurrentEndpointLabel": "Selected Endpoint",
-  "warpScanAction": "Scan Clean IP",
-  "warpScanningLabel": "Scanning clean IPs...",
-  "warpScanSuccess": "Best IP: {endpoint} ({ms} ms)",
-  "@warpScanSuccess": {
+  "backendModeFastly": "Mozilla (Fastest)",
+  "backendModeDnstt": "Emergency DNS Tunnel (DNSTT)",
+  "dnsttSettingsSection": "Emergency DNS Tunnel (DNSTT)",
+  "dnsttImportUriLabel": "Paste one-line config (dnstt://...)",
+  "dnsttImportAction": "Apply",
+  "dnsttImportSuccess": "DNSTT config parsed. Press Save to apply.",
+  "dnsttDomainLabel": "Tunnel Domain",
+  "dnsttPubkeyLabel": "Public Key (Hex)",
+  "dnsttTransportLabel": "DNS Transport",
+  "dnsttResolverLabel": "Resolver",
+  "dnsttScanAction": "Scan Healthy Resolver",
+  "dnsttScanningLabel": "Scanning resolvers...",
+  "dnsttScanSuccess": "Fastest resolver: {resolver} ({ms} ms)",
+  "@dnsttScanSuccess": {
     "placeholders": {
-      "endpoint": {
+      "resolver": {
         "type": "String"
       },
       "ms": {
@@ -155,35 +156,22 @@
       }
     }
   },
-  "warpScanFailed": "No healthy WARP endpoint found.",
-  "warpNoiseLabel": "Enable UDP Noise (Anti-DPI)",
-  "workerSettingsSection": "Cloudflare Worker / Pages (VLESS+WS+Fragment)",
-  "workerImportUriLabel": "Paste vless:// link for quick import",
-  "workerImportAction": "Import",
-  "workerImportSuccess": "VLESS link imported. Press Save to apply.",
-  "workerAddressLabel": "Clean Cloudflare IP / Address",
-  "workerPortLabel": "Port",
-  "workerHostLabel": "Host / SNI (Worker or Pages domain)",
-  "workerUuidLabel": "UUID",
-  "workerPathLabel": "WebSocket Path",
-  "workerFragmentLabel": "TLS Fragment",
-  "workerFingerprintLabel": "uTLS Fingerprint",
-  "workerSaveAction": "Save Worker",
-  "workerTestAction": "Test Worker",
-  "workerTestingLabel": "Testing Worker...",
-  "workerConfiguredBadge": "Configured",
-  "workerNotConfiguredBadge": "Not Configured",
-  "workerConfigureAction": "Configure Worker",
-  "workerTestPassed": "Worker OK ({ms} ms · {colo})",
-  "@workerTestPassed": {
+  "dnsttScanFailed": "No healthy DNS resolver found.",
+  "dnsttTestAction": "Test DNS Tunnel",
+  "dnsttTestingLabel": "Testing DNS tunnel...",
+  "dnsttTestPassed": "DNS tunnel OK ({ms} ms · {transport})",
+  "@dnsttTestPassed": {
     "placeholders": {
       "ms": {
         "type": "int"
       },
-      "colo": {
+      "transport": {
         "type": "String"
       }
     }
   },
-  "workerTestFailed": "Worker test failed"
+  "dnsttTestFailed": "DNS tunnel test failed",
+  "dnsttConfiguredBadge": "Configured",
+  "dnsttNotConfiguredBadge": "Not Configured",
+  "dnsttConfigureAction": "Configure DNSTT"
 }

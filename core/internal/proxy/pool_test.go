@@ -81,7 +81,7 @@ func TestProxySessionPoolSkipsAndReplacesDeadSession(t *testing.T) {
 	})
 }
 
-func TestProxySessionPoolPinsClientToOneSession(t *testing.T) {
+func TestProxySessionPoolDistributesLoopbackClientAcrossSessions(t *testing.T) {
 	t.Parallel()
 
 	sessions := []*fakeProxySession{{}, {}, {}}
@@ -100,6 +100,38 @@ func TestProxySessionPoolPinsClientToOneSession(t *testing.T) {
 
 	for i := 0; i < 6; i++ {
 		conn, err := p.OpenTunnelForClient("example.com:443", "127.0.0.1")
+		if err != nil {
+			t.Fatalf("OpenTunnelForClient %d returned error: %v", i, err)
+		}
+		_ = conn.Close()
+	}
+
+	for i, session := range sessions {
+		if got := session.openCount.Load(); got != 2 {
+			t.Fatalf("expected loopback client to round-robin session %d count 2, got %d", i, got)
+		}
+	}
+}
+
+func TestProxySessionPoolPinsClientToOneSession(t *testing.T) {
+	t.Parallel()
+
+	sessions := []*fakeProxySession{{}, {}, {}}
+	var created atomic.Int32
+	p, err := newProxySessionPool(len(sessions), func() (proxySession, error) {
+		idx := int(created.Add(1)) - 1
+		if idx >= len(sessions) {
+			return nil, errors.New("replacement unavailable")
+		}
+		return sessions[idx], nil
+	})
+	if err != nil {
+		t.Fatalf("newProxySessionPool returned error: %v", err)
+	}
+	defer p.Close()
+
+	for i := 0; i < 6; i++ {
+		conn, err := p.OpenTunnelForClient("example.com:443", "192.168.1.50")
 		if err != nil {
 			t.Fatalf("OpenTunnelForClient %d returned error: %v", i, err)
 		}
@@ -137,10 +169,12 @@ func TestProxySessionPoolKeepsClientOnFailoverSession(t *testing.T) {
 	}
 	defer p.Close()
 
-	const clientKey = "127.0.0.1"
+	const clientKey = "192.168.1.50"
 	failedSlot := p.nextSlot(clientKey)
 	failoverSlot := (failedSlot + 1) % len(sessions)
-	sessions[failedSlot].openErr = errors.New("transport closed")
+	failedSession := p.slot(failedSlot).session.(*fakeProxySession)
+	failoverSession := p.slot(failoverSlot).session.(*fakeProxySession)
+	failedSession.openErr = errors.New("transport closed")
 
 	conn, err := p.OpenTunnelForClient("example.com:443", clientKey)
 	if err != nil {
@@ -154,10 +188,10 @@ func TestProxySessionPoolKeepsClientOnFailoverSession(t *testing.T) {
 	}
 	_ = conn.Close()
 
-	if got := sessions[failedSlot].openCount.Load(); got != 1 {
+	if got := failedSession.openCount.Load(); got != 1 {
 		t.Fatalf("expected failed slot to be tried once, got %d", got)
 	}
-	if got := sessions[failoverSlot].openCount.Load(); got != 2 {
+	if got := failoverSession.openCount.Load(); got != 2 {
 		t.Fatalf("expected failover slot to remain sticky, got %d opens", got)
 	}
 }
