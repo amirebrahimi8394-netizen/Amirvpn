@@ -746,11 +746,63 @@ void main() {
         endsWith('Amirvpn-0.2.0-Android-universal.apk'),
       );
 
+      final linuxFallbackRelease = await checker.checkForUpdate(
+        currentVersion: '0.1.0',
+        platformOverride: 'linux',
+      );
+      expect(
+        linuxFallbackRelease!.bestUrl,
+        endsWith('Amirvpn-0.2.0-Linux-amd64.tar.gz'),
+      );
+
       final upToDate = await checker.checkForUpdate(
         currentVersion: '0.2.0',
         platformOverride: 'linux',
       );
       expect(upToDate, isNull);
+
+      checker.dispose();
+    });
+
+    test('prefers .deb over .tar.gz for Linux releases when both exist',
+        () async {
+      final mockClient = MockClient((http.Request request) async {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'tag_name': 'v0.3.2',
+            'name': 'Amirvpn v0.3.2',
+            'html_url':
+                'https://github.com/amirebrahimi8394-netizen/Amirvpn/releases/tag/v0.3.2',
+            'body': 'Ubuntu .deb package and desktop icon support.',
+            'assets': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'name': 'Amirvpn-0.3.2-Linux-amd64.tar.gz',
+                'browser_download_url':
+                    'https://github.com/amirebrahimi8394-netizen/Amirvpn/releases/download/v0.3.2/Amirvpn-0.3.2-Linux-amd64.tar.gz',
+              },
+              <String, dynamic>{
+                'name': 'Amirvpn-0.3.2-Linux-amd64.deb',
+                'browser_download_url':
+                    'https://github.com/amirebrahimi8394-netizen/Amirvpn/releases/download/v0.3.2/Amirvpn-0.3.2-Linux-amd64.deb',
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      final checker = UpdateChecker(httpClient: mockClient);
+
+      final linuxRelease = await checker.checkForUpdate(
+        currentVersion: '0.3.1',
+        platformOverride: 'linux',
+      );
+      expect(linuxRelease, isNotNull);
+      expect(linuxRelease!.version, '0.3.2');
+      expect(
+        linuxRelease.bestUrl,
+        endsWith('Amirvpn-0.3.2-Linux-amd64.deb'),
+      );
 
       checker.dispose();
     });

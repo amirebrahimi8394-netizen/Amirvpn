@@ -36,7 +36,7 @@ class UpdateChecker {
 
   static const String builtAppVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '0.3.1',
+    defaultValue: '0.3.2',
   );
 
   final String repoOwner;
@@ -186,6 +186,10 @@ class UpdateChecker {
         if (arm64.isNotEmpty) return arm64;
         return findFirst((String n) => n.endsWith('.apk'));
       case 'linux':
+        final deb = findFirst(
+          (String n) => n.contains('linux') && n.endsWith('.deb'),
+        );
+        if (deb.isNotEmpty) return deb;
         return findFirst(
           (String n) => n.contains('linux') && n.endsWith('.tar.gz'),
         );

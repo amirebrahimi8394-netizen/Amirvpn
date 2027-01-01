@@ -20,6 +20,7 @@ static void my_application_activate(GApplication* application) {
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
   gtk_window_set_title(window, "Amirvpn");
+  gtk_window_set_icon_name(window, APPLICATION_ID);
   gtk_window_set_default_size(window, 1024, 720);
   gtk_widget_show(GTK_WIDGET(window));
 

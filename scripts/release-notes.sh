@@ -27,9 +27,24 @@ if [ -d "$release_dir" ]; then
       SHA256SUMS.txt|SHA256SUMS.txt.sig) continue ;;
     esac
     size="$(du -h "$f" | cut -f1)"
-    echo "- \`$base\` ($size)"
+    note=""
+    case "$base" in
+      *-Linux-*.deb) note=" — Ubuntu / Debian (نصب گرافیکی + آیکون منوی برنامه‌ها)" ;;
+      *-Linux-*.tar.gz) note=" — Linux پرتابل (همراه با install.sh برای آیکون منو)" ;;
+    esac
+    echo "- \`$base\` ($size)${note}"
   done
 fi
+
+cat <<EOF
+
+### نصب روی Ubuntu / Debian
+برای نصب گرافیکی همراه با آیکون در منوی برنامه‌ها، فایل \`.deb\` را دبل‌کلیک کنید یا دستور زیر را اجرا کنید:
+\`\`\`bash
+sudo apt install ./Amirvpn-${version}-Linux-amd64.deb
+\`\`\`
+(در سایر توزیع‌های لینوکس، فایل \`.tar.gz\` را استخراج کرده و \`./install.sh\` را اجرا کنید.)
+EOF
 
 cat <<'EOF'
 
