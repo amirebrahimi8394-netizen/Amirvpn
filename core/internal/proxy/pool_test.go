@@ -382,14 +382,18 @@ func TestProxySessionPoolReplenishesBrokenSession(t *testing.T) {
 	}
 	defer pool.Close()
 
-	conn, err := pool.OpenTunnel("example.com:443")
-	if err != nil {
-		t.Fatalf("OpenTunnel returned error: %v", err)
+	// Parallel initial dial may place broken in slot 0 or slot 1; open two
+	// tunnels so both slots are exercised and the broken session is retired.
+	for i := 0; i < 2; i++ {
+		conn, err := pool.OpenTunnel("example.com:443")
+		if err != nil {
+			t.Fatalf("OpenTunnel %d returned error: %v", i, err)
+		}
+		_ = conn.Close()
 	}
-	_ = conn.Close()
 
 	waitForCondition(t, time.Second, func() bool {
-		return pool.slot(0) != nil
+		return created.Load() >= 3 && pool.slot(0) != nil && pool.slot(1) != nil
 	})
 
 	for i := 0; i < 2; i++ {
@@ -423,14 +427,19 @@ func TestProxySessionPoolSpillsOverWhenSaturated(t *testing.T) {
 	}
 	defer pool.Close()
 
-	conn, err := pool.OpenTunnel("example.com:443")
-	if err != nil {
-		t.Fatalf("OpenTunnel returned error: %v", err)
+	for i := 0; i < 2; i++ {
+		conn, err := pool.OpenTunnel("example.com:443")
+		if err != nil {
+			t.Fatalf("OpenTunnel %d returned error: %v", i, err)
+		}
+		_ = conn.Close()
 	}
-	_ = conn.Close()
 
-	if got := free.openCount.Load(); got != 1 {
-		t.Fatalf("expected free session to handle spillover tunnel, got %d", got)
+	if got := free.openCount.Load(); got != 2 {
+		t.Fatalf("expected free session to handle both tunnels including spillover, got %d", got)
+	}
+	if got := busy.openCount.Load(); got != 1 {
+		t.Fatalf("expected busy session to be attempted once before spillover, got %d", got)
 	}
 	if got := busy.closeCount.Load(); got != 0 {
 		t.Fatalf("saturated session must not be retired/closed, closeCount=%d", got)
