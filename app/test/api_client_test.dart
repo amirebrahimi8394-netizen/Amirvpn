@@ -873,5 +873,48 @@ void main() {
 
       checker.dispose();
     });
+
+    test('prefers arm64-v8a over universal APK for Android when both exist',
+        () async {
+      final mockClient = MockClient((http.Request request) async {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'tag_name': 'v0.4.1',
+            'name': 'Amirvpn v0.4.1',
+            'html_url':
+                'https://github.com/amirebrahimi8394-netizen/Amirvpn/releases/tag/v0.4.1',
+            'body': 'Default Android update to lightweight arm64-v8a APK.',
+            'assets': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'name': 'Amirvpn-0.4.1-Android-universal.apk',
+                'browser_download_url':
+                    'https://github.com/amirebrahimi8394-netizen/Amirvpn/releases/download/v0.4.1/Amirvpn-0.4.1-Android-universal.apk',
+              },
+              <String, dynamic>{
+                'name': 'Amirvpn-0.4.1-Android-arm64-v8a.apk',
+                'browser_download_url':
+                    'https://github.com/amirebrahimi8394-netizen/Amirvpn/releases/download/v0.4.1/Amirvpn-0.4.1-Android-arm64-v8a.apk',
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      final checker = UpdateChecker(httpClient: mockClient);
+
+      final androidRelease = await checker.checkForUpdate(
+        currentVersion: '0.4.0',
+        platformOverride: 'android',
+      );
+      expect(androidRelease, isNotNull);
+      expect(androidRelease!.version, '0.4.1');
+      expect(
+        androidRelease.bestUrl,
+        endsWith('Amirvpn-0.4.1-Android-arm64-v8a.apk'),
+      );
+
+      checker.dispose();
+    });
   });
 }
